@@ -12,7 +12,8 @@ import { existsSync } from 'node:fs'
 import type { ExpoConfig } from 'expo/config'
 
 const BUNDLE_ID = process.env.REVTILE_BUNDLE_ID ?? 'chat.charli.revtile'
-const PROJECT_ID = process.env.EAS_PROJECT_ID
+/** RevTile's Expo project (charli_expo); a Trilobite build sets its own. */
+const PROJECT_ID = process.env.EAS_PROJECT_ID ?? (process.env.EXPO_OWNER ? undefined : '76962892-eb07-480e-a8d6-a951ab695005')
 const OWNER = process.env.EXPO_OWNER ?? 'charli_expo'
 /** The proof server's demo pairing (POST /demo/pair); a Trilobite build may point at its own or none. */
 const DEMO_URL = process.env.REVTILE_DEMO_URL ?? 'https://revtile-proof.zach-greco.workers.dev'
