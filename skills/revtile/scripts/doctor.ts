@@ -1,9 +1,9 @@
 #!/usr/bin/env bun
 /** `/revtile doctor`: is every pipe alive? The Worker answers, and the last
  *  verified notification from each store, and how long ago.
- *  bun doctor.ts --worker-url <url> --worker-dir <path> [--database revtile] */
+ *  bun doctor.ts --worker-url <url> (--worker-dir <path> [--database revtile] | --sqlite <file>) */
 import { need, parseArgs } from './lib/args'
-import { d1Query } from './d1'
+import { queryFor } from './d1'
 
 /** The last time each store's pipe delivered a verified message (any kind,
  *  test notifications included), and how many changes it brought in 7 days. */
@@ -22,7 +22,7 @@ if (import.meta.main) {
   const url = need(args, 'worker-url').replace(/\/$/, '')
   const health = await fetch(`${url}/health`).then((r) => r.status).catch(() => 0)
   console.log(`${health === 200 ? '🦖' : '💀'} Worker ${url}: ${health === 200 ? 'answering' : `not answering (${health || 'no connection'})`}`)
-  const rows = await d1Query<{ store: string; last_received: string; last_kind: string; events_7d: number }>(need(args, 'worker-dir'), args.database ?? 'revtile', LAST_SQL)
+  const rows = await queryFor(args)<{ store: string; last_received: string; last_kind: string; events_7d: number }>(LAST_SQL)
   for (const store of ['apple', 'google_play', 'stripe']) {
     const r = rows.find((x) => x.store === store)
     console.log(`   ${store.padEnd(11)} pipe last seen ${ago(r?.last_received ?? null, Date.now())}${r ? ` (${r.last_kind}) · ${r.events_7d} changes in 7 days` : ''}`)

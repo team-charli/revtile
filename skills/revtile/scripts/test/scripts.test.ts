@@ -70,3 +70,26 @@ describe('apple-test-notification testStatus', () => {
     expect(await testStatus('t', true, 'tok', fetcher)).toEqual({ signedPayload: 'a.b.c', sendAttempts: [{ sendAttemptResult: 'SUCCESS' }] })
   })
 })
+
+describe('Triceratops: reading a local SQLite file', () => {
+  it('runs the hero query against a SQLite file with the RevTile schema', async () => {
+    const { Database } = await import('bun:sqlite')
+    const { readdirSync, readFileSync, mkdtempSync } = await import('node:fs')
+    const { join } = await import('node:path')
+    const { tmpdir } = await import('node:os')
+    const dir = join(import.meta.dir, '../../../../worker/migrations')
+    const file = join(mkdtempSync(join(tmpdir(), 'rt-')), 'revtile.sqlite')
+    const db = new Database(file)
+    for (const f of readdirSync(dir).sort()) db.exec(readFileSync(join(dir, f), 'utf8'))
+    db.run(`INSERT INTO subscriptions (id, user_id, store, store_ref, product_id, status, period_end, environment, created_at, updated_at) VALUES ('s1', 'u1', 'stripe', 'sub_1', 'p', 'active', '2099-01-01T00:00:00Z', 'production', strftime('%Y-%m-%dT%H:%M:%SZ','now'), strftime('%Y-%m-%dT%H:%M:%SZ','now'))`)
+    db.close()
+    const { queryFor } = await import('../d1')
+    const { HERO_SQL } = await import('../hero')
+    const [h] = await queryFor({ sqlite: file })<{ paying: number; paying_stripe: number; new_24h: number }>(HERO_SQL)
+    expect(h).toMatchObject({ paying: 1, paying_stripe: 1, new_24h: 1 })
+  })
+  it('asks for one of the two sources', async () => {
+    const { queryFor } = await import('../d1')
+    expect(() => queryFor({})).toThrow(/--worker-dir .* --sqlite/)
+  })
+})

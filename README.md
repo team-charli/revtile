@@ -52,7 +52,7 @@ Store notifications use a sliver of that. A renewal is one request and two rows,
 | The answer to "is this user paying?" | RevenueCat's API | Your Cloudflare account (your Worker), behind a password only you hold |
 | The code that runs all of it | RevenueCat's, closed | Your own copy of this repository (MIT) |
 
-Every account in RevTile's column is one you already own or open yourself. No row says "RevTile", because there is no RevTile server for anything to live on.
+In Triceratops Mode, the Cloudflare rows become your own server and its SQLite file. Every account in RevTile's column is one you already own or open yourself. No row says "RevTile", because there is no RevTile server for anything to live on.
 
 RevenueCat keeps more than custody. Its [Terms](https://www.revenuecat.com/terms) (§4.3 and §4.4, last modified March 20, 2024) let it analyze information "concerning Customer Data and data derived therefrom" and use it "for other RevenueCat offerings". They also let it disclose that information "in aggregate or other de-identified form", during and after your contract, and RevenueCat owns that aggregate. Its [State of Subscription Apps 2026](https://www.revenuecat.com/state-of-subscription-apps) report is built that way, from 115,000+ apps. Its sub-processors are listed [here](https://www.revenuecat.com/subprocessors). To be fair: we found no evidence that RevenueCat sells your customers' personal data, and its [privacy policy](https://www.revenuecat.com/privacy) and [data processing agreement](https://www.revenuecat.com/dpa) set limits on it.
 
@@ -70,7 +70,7 @@ In Claude Code:
 
 `/revtile setup` asks which stores you sell on. It collects each store's credentials, creates your database, deploys your Worker, points each store's notifications at it, wires PostHog, creates your dashboard, and proves every pipe with a test notification. Plan on one sitting.
 
-## Two modes
+## Three modes
 
 **🦖 Raptor Mode** is the default, and it works out of the box. Everything is created for you:
 
@@ -83,6 +83,15 @@ In Claude Code:
 ```
 
 **🦕 Brontosaurus Mode** is bring-your-own. You already keep subscriptions somewhere, and you only want the dashboard. `/revtile brontosaurus` walks pointing the dashboard at your own queries. See [docs/brontosaurus.md](docs/brontosaurus.md).
+
+**🦏 Triceratops Mode** runs anywhere. It's the same RevTile on your own server or laptop with Bun or Docker: one SQLite file, the same store checks, the same paying rule, and the same dashboard served by the server itself behind a password. No Cloudflare and no Claude needed to run it.
+
+```
+docker compose up -d        # or: bun server/src/main.ts
+open http://localhost:8787/dashboard/
+```
+
+Each store still has to reach it, so it needs a public HTTPS address: your own domain behind a reverse proxy, or a tunnel. See [docs/triceratops.md](docs/triceratops.md). `/revtile setup --anywhere` walks it.
 
 ## What you need
 
@@ -123,13 +132,14 @@ A subscription counts as paying while it is a production subscription in a live 
 .claude-plugin/   the Claude Code plugin
 skills/revtile/   the /revtile skill and its setup scripts
 worker/           the RevTile Worker (TypeScript, Hono, D1)
+server/           Triceratops Mode: the same Worker on Bun with SQLite, plus Docker
 dashboard/        the dashboard's page, logic and datasets
-docs/             art, the Brontosaurus recipe, design and plan
+docs/             art, the Brontosaurus and Triceratops guides, design and plans
 ```
 
 ## Coming later
 
-A localhost server, a CLI, and phone apps, all reading the same Worker. Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md).
+A CLI and phone apps, reading the same Worker or server. Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

@@ -39,6 +39,17 @@ Work through these in order. Each step says what it needs from the developer. Sk
 11. **The dashboard.** The developer needs Claude's **Cloudflare** connector and **PostHog** connector connected in claude.ai. Get the account id (`wrangler whoami`) and database id (`wrangler.jsonc`). Run `bun PLUGIN/dashboard/build-docs.ts --account <account id> --database <database id> --stripe-prefix <prefix> --out <tmp dir>`. Create an artifact from the **Claude Dashboard** type (type slug `7dfcf06e-b15d-4b48-aeaf-1d6edfc6d7a0`; with the claude-artifacts tools: `create_from_type`, then `db_write`; with Claude Code's built-in Artifact tool: create from that type, then ArtifactData `batch`), titled "RevTile", and write every document the build wrote, each in its own write when a call would pass 64 KB. Open it; the developer answers the two connector dialogs. Then read `data/users/<me>/check` and `runs` (see `/revtile runs`) until `check` says `passed` or the remaining fault is named. Save the URL and slug into `revtile.local.json`.
 12. **Prove it.** `/revtile doctor`. Each sold store should show its pipe seen: a store's test notification (Apple's, Play's "Send test notification", or `stripe trigger customer.subscription.created`) is recorded as a heartbeat even though it writes no subscription. Then tell the developer, in a few lines: the Worker URL, the dashboard link, how their app calls `GET /entitlement/<user id>` (the README's "Your app's side"), and which stores are off.
 
+## `/revtile setup --anywhere` (Triceratops Mode)
+
+For a developer who wants RevTile on their own server instead of Cloudflare. Follow `PLUGIN/docs/triceratops.md`:
+
+1. **Where it runs.** Ask which machine, and whether it has Docker or Bun 1.3+. Copy the repository there (`git clone https://github.com/team-charli/revtile`), and `cp .env.example .env`.
+2. **Settings.** The developer fills `.env` themselves: `ENTITLEMENT_TOKEN` and `DASHBOARD_PASSWORD` are values they make and keep, and the store keys go in as in Raptor Mode. Claude never sees or prints them.
+3. **Start it.** `docker compose up -d` (or `bun --env-file=.env server/src/main.ts`). `curl localhost:8787/health` must answer `{"ok":true,"name":"revtile"}`.
+4. **A public HTTPS address.** Ask what they have: their own domain with a reverse proxy, or a tunnel. Set `REVTILE_URL` to it.
+5. **The stores.** Steps 6 to 8 of Raptor setup, with the public address in place of the Worker URL. The Stripe and Pub/Sub scripts take `--worker-url <public address>`. Secrets go in `.env`, not through wrangler.
+6. **Prove it.** `/revtile doctor` against the public address (the scripts read the server's file with `--sqlite <path to revtile.sqlite>` in place of `--worker-dir`), then open `<address>/dashboard/`.
+
 ## `/revtile`
 
 `bun PLUGIN/skills/revtile/scripts/hero.ts --worker-dir WORKER_DIR --dashboard <dashboardUrl>` and print its lines exactly.

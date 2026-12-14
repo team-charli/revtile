@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
 /** `/revtile`: the hero in the terminal, read live from your D1.
- *  bun hero.ts --worker-dir <path> [--database revtile] [--dashboard <url>] */
+ *  bun hero.ts (--worker-dir <path> [--database revtile] | --sqlite <file>) [--dashboard <url>] */
 import { need, parseArgs } from './lib/args'
-import { d1Query } from './d1'
+import { queryFor } from './d1'
 
 export const HERO_SQL = `WITH firsts AS (
   SELECT COALESCE(user_id, store || ':' || store_ref) AS who, store, min(created_at) AS first_at
@@ -36,7 +36,7 @@ export function heroLines(h: Hero, dashboard?: string): string[] {
 
 if (import.meta.main) {
   const args = parseArgs(Bun.argv.slice(2))
-  const [h] = await d1Query<Hero>(need(args, 'worker-dir'), args.database ?? 'revtile', HERO_SQL)
+  const [h] = await queryFor(args)<Hero>(HERO_SQL)
   if (!h) throw new Error('the hero query returned no row')
   console.log(heroLines(h, args.dashboard).join('\n'))
 }
