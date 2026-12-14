@@ -20,6 +20,15 @@ dashboard.
 
 ## The look
 
+**Revised 2026-12-14 by the owner's mockup:** 8-bit pixel art on pure black. A
+slime-dripping green RevTile logo, tabs (Overview, Revenue, Subscriptions,
+Stores), cards with pixel borders and slime drips, a stepped recurring-revenue
+chart, revenue-by-store bars, palms, a volcano and a lava band. Pixel dinosaurs
+try to eat the revenue figures. Tapped, a dinosaur runs away for about three
+minutes. One that eats a whole revenue figure leaves green dino-droppings. The
+figure's value never changes underneath, and tapping the droppings restores it.
+The paragraph below is the first direction, kept for the record.
+
 RevTile is loud on purpose: neon cartoon dinosaurs in the style of children's dino
 pajamas, never stone-age cartoons. Think hot magenta, acid green, electric cyan and
 sunset orange on a near-black night sky, chunky rounded type, a friendly T. rex,

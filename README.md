@@ -23,6 +23,10 @@ RevTile costs what Cloudflare's free tier costs: nothing, at almost any indie sc
 
 RevTile is Charli Family Corporation's first open-source release. It is the setup [Charli](https://charli.chat) runs in production, packaged so you can run it too.
 
+<p align="center"><img src="docs/art/revtile-dashboard.png" alt="The RevTile dashboard, shown with sample data: new subscribers, recurring revenue, revenue by store, and pixel dinosaurs eating the revenue figures" width="100%"><br><sub>The dashboard, shown with sample data.</sub></p>
+
+The dinosaurs are hungry. Leave one alone and it eats your revenue figure, bite by bite, and leaves green droppings where the number was. Tap it and it runs off for about three minutes. Tap the droppings and your number comes back. The real number never changes underneath, and with reduced motion on they just stand there.
+
 ## Install
 
 In Claude Code:
