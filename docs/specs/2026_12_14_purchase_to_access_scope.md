@@ -88,7 +88,7 @@ Developers who want **backend-only setup** or **have no app yet** stop after set
 | Native Kotlin (Play Billing) with a backend | Recipe only; not proven |
 | Apps already on RevenueCat `react-native-purchases` | Unsupported in the first release (a migration path is deferred). Discovery says so and leaves the app untouched |
 | Flutter, Unity, Capacitor | Unsupported; discovery says so |
-| No backend at all | Unsupported for enforced access. Offered: backend-only setup, plus a written choice (decision D2) |
+| No backend at all | Unsupported for enforced access. Offered: backend-only setup, plus a written choice (decision Decision 2) |
 | Stripe web checkout | Unchanged (`client_reference_id` / `metadata.user_id`). Proven by setup's test webhook only; web paywall integration deferred |
 | Backends: Supabase Edge Functions, a plain Node/Bun/Hono server | Recipes for both; the fixture uses Hono on Bun |
 
@@ -106,7 +106,7 @@ Developers who want **backend-only setup** or **have no app yet** stop after set
 
 **The proof uses a fixture app,** `examples/sample-app/`:
 - an Expo app with one subscription and a fake sign-in (two named test users);
-- a tiny Hono-on-Bun backend holding `ENTITLEMENT_TOKEN`, run against a Raptor and a Triceratops RevTile.
+- a tiny Hono-on-Bun backend holding `ENTITLEMENT_TOKEN`, run against a Triceratops RevTile on the owner's own machine. Nothing in the proof runs on Cloudflare or on any account shared with Charli (owner, 2026-12-14).
 
 The agent runs `/revtile app` against this fixture, and against nothing hand-wired, so the proof tests the skill as well as the code.
 
@@ -137,7 +137,7 @@ The device steps are a written runbook the agent walks with the developer. They 
    - `POST /accounts/token`, Bearer `ENTITLEMENT_TOKEN`.
    - Bound verify on `/apple/verify` and `/google/verify` when a Bearer token is present.
    - `forUser` resolves through the mapping.
-   - An **access** answer that counts sandbox rows (D1).
+   - An **access** answer that counts sandbox rows (Decision 1).
    - Every change applies to both Raptor and Triceratops.
 2. **Skill.** `/revtile app` in `SKILL.md`, plus `reference/app_integration.md` and per-stack recipes:
    - `reference/app/expo_iap.md`
@@ -146,7 +146,7 @@ The device steps are a written runbook the agent walks with the developer. They 
    - `reference/app/storekit2_swift.md` and `reference/app/play_billing_kotlin.md` (recipes only)
 3. **Discovery script.** `scripts/app-discover.ts`, read-only: it prints platforms, sign-in, purchase library and backend guesses with evidence paths.
 4. **The ledger.** The `integration` block in `revtile.local.json`, and its lines in `revtile doctor`. `quickstart` gains the app-integration step and the backend-only / no-app choice.
-5. **The fixture app and the runbook.** The proof in §5, run once on Raptor and once on Triceratops.
+5. **The fixture app and the runbook.** The proof in §5, run on Triceratops on the owner's machine. Raptor shares the same route code, and its Worker test suite covers it; no Cloudflare deploy is part of the proof.
 6. **README.** "Your app's side" rewritten around the bound path.
 
 **Deferred, each named in the ledger as "not covered":**
@@ -158,7 +158,7 @@ The device steps are a written runbook the agent walks with the developer. They 
 - offer codes and promotional offers (they need server signing);
 - family sharing;
 - billing-retry messaging;
-- a client-callable access token for apps with no backend (D2);
+- a client-callable access token for apps with no backend (Decision 2);
 - a RevTile SDK. None is needed: the stores' own libraries plus the server contract cover the first release.
 
 ## 7. Account-owner actions and prerequisites
@@ -179,19 +179,19 @@ The device steps are a written runbook the agent walks with the developer. They 
 
 ## 8. Decisions that need the owner
 
-**D1. Sandbox and access.**
+**Decision 1. Sandbox and access.**
 - **Recommendation:** split the answer. `paying` stays production-only for revenue, the dashboard and push "booked" figures. A new `access` field counts sandbox subscriptions, on by default, and a server setting (`SANDBOX_ACCESS=off`) turns it off.
 - **Why it's safe:** only sandbox and test accounts can make sandbox purchases, so this opens nothing to the public.
 - **What it fixes:** App Review and TestFlight work, and the §5 proof becomes possible.
 - **Alternative:** leave it to the developer's backend to ask for `?environment=sandbox`. It is safer on paper, but it fails App Review unless the developer knows to do it, which defeats the point.
 
-**D2. Apps with no backend.**
-- **Recommendation:** the first release requires a backend for enforced access. The agent offers to add the smallest one that fits: a Supabase Edge Function, or a Cloudflare Worker route on the same account as Raptor.
+**Decision 2. Apps with no backend.**
+- **Recommendation:** the first release requires a backend for enforced access. The agent offers to add the smallest one that fits the developer's stack (for example a Supabase Edge Function, or a route on the developer's own server).
 - **Alternative:** a client-callable, per-user, short-lived signed access token minted by RevTile. It trusts the device to request its own user's token, so it needs the developer's sign-in to issue a verifiable identity (a JWT RevTile can check). It's possible, but it's a second contract per sign-in provider, so it is deferred.
 
-**D3. The first path to prove.**
-- **Recommendation:** iOS, Expo with expo-iap ≥ 6.7.3, with a Hono backend, on Raptor and Triceratops.
+**Decision 3. The first path to prove.**
+- **Recommendation:** iOS, Expo with expo-iap ≥ 6.7.3, with a Hono backend, against Triceratops on the owner's machine.
 - **Alternative:** prove Android in the same release. It doubles the device work and needs the Play internal-testing upload the owner does by hand.
 
-**D4. The fixture app's home.**
-- **Recommendation:** `examples/sample-app` in the RevTile repo, under Charli Family Corporation's developer accounts as an unlisted TestFlight-only app ("RevTile Sample"), never submitted for sale.
+**Decision 4. The fixture app's home.**
+- **Recommendation:** `examples/sample-app` in the RevTile repo, under Charli Family Corporation's developer accounts as an unlisted TestFlight-only app ("RevTile Sample"), never submitted for sale. Its RevTile runs as Triceratops on the owner's machine; no Cloudflare.
