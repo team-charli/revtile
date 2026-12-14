@@ -5,8 +5,12 @@
   },
   "build": {
     "simulator": {
-      "ios": { "simulator": true },
-      "android": { "buildType": "apk" },
+      "ios": {
+        "simulator": true
+      },
+      "android": {
+        "buildType": "apk"
+      },
       "distribution": "internal"
     },
     "preview": {
@@ -20,8 +24,20 @@
   },
   "submit": {
     "preview": {
-      "android": { "track": "internal", "releaseStatus": "draft" }
+      "android": {
+        "track": "internal",
+        "releaseStatus": "draft"
+      }
     },
-    "production": {}
+    "production": {
+      "ios": {
+        "ascAppId": "6847144844",
+        "appleTeamId": "2Y2MK37HVL"
+      },
+      "android": {
+        "track": "internal",
+        "releaseStatus": "draft"
+      }
+    }
   }
 }
