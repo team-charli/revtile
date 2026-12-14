@@ -280,6 +280,23 @@ export const SPRITES: Record<string, Sprite> = {
       "GGGgGGGgGGG.",
       "GGGGGGGGGGGG"
     ]
+  },
+  "volcano": {
+    "body": [
+      "..........Y..Y..........",
+      "...........LL...........",
+      "..........LLLL..........",
+      ".........VLLLLV.........",
+      "........VVLVVLVV........",
+      ".......VVVLVVVLVV.......",
+      "......VVVLVVVVVLVv......",
+      ".....VVVVLVVVVVVLVv.....",
+      "....VVVVLVVVVVVVVLVv....",
+      "...VVVVVLVVVVVVVVVLVv...",
+      "..VVVVVLVVVVVVVVVVVLVv..",
+      ".VVVVVVLVVVVVVVVVVVVLVv.",
+      "VVVVVVLLVVVVVVVVVVVVLLVv"
+    ]
   }
 }
 

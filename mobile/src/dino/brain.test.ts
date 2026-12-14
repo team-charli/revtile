@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'bun:test'
 import { T } from '../art/sprites.generated'
-import { type Dino, type Geometry, mount, step, xAt } from './brain'
+import { type Dino, type Geometry, mount, step, xAt, yAt } from './brain'
 
-/** A tile 360 px wide, the dinosaur 60 px, the figure at 40..200 px. */
-const GEO: Geometry = { W: 360, w: 60, figureLeft: 40, figureRight: 200 }
+/** A tile 360 x 160 px, the dinosaur 60 x 40 px, the figure centred at x 80..240, y 40..80. */
+const GEO: Geometry = { W: 360, H: 160, w: 60, h: 40, figureLeft: 80, figureRight: 240, figureTop: 40, figureBottom: 80 }
 const HOME = GEO.W - GEO.w - 8
+const EAT_Y = GEO.figureBottom - GEO.h * 0.85
 /** rand() always 0: every range takes its low end, so the clock is predictable. */
 const low = () => 0
 const tick = (d: Dino, now: number, geo = GEO) => step(d, { kind: 'tick' }, now, geo, low)
@@ -87,7 +88,7 @@ describe('the dinosaur on the phone (the dashboard rules)', () => {
   })
 
   it('only wanders when the tile leaves no room to the right of the figure', () => {
-    const tight: Geometry = { W: 240, w: 60, figureLeft: 20, figureRight: 230 }
+    const tight: Geometry = { ...GEO, W: 240, figureLeft: 20, figureRight: 230 }
     const walking = tick(mount(0, tight, low), 2500, tight)
     const later = run(walking, 2550, 20_000, tight)
     expect(later.eaten).toBe(0)
@@ -98,4 +99,80 @@ describe('the dinosaur on the phone (the dashboard rules)', () => {
     const tapped = step(tick(mount(0, GEO, low), 2500), { kind: 'tapDino' }, 3000, GEO, low)
     expect(step(tapped, { kind: 'tapDino' }, 3100, GEO, low)).toEqual(tapped)
   })
+
+  it('stands with its mouth at the figure: the sprite top 85% of its height above the figure bottom', () => {
+    const { d, at } = until(tick(mount(0, GEO, low), 2500), 2550, 'chomping')
+    expect(yAt(d, at)).toBeCloseTo(EAT_Y)
+  })
 })
+
+describe('approaching from every side', () => {
+  /** A rand() that hands out the given values in turn, then 0. */
+  const seq = (...v: number[]) => { let i = 0; return () => v[i++] ?? 0 }
+
+  it('starts from any of the four corners', () => {
+    const corners = [0, 0.3, 0.6, 0.9].map((r): [number, number] => { const d = mount(0, GEO, seq(r)); return [xAt(d, 0), yAt(d, 0)] })
+    expect(new Set(corners.map((c) => c.join(','))).size).toBe(4)
+    for (const [x, y] of corners) {
+      expect([8, HOME]).toContain(x)
+      expect([4, GEO.H - GEO.h - 4]).toContain(y)
+    }
+  })
+
+  it('may come at the figure from the left: faces right, mouth SLIVER px into the left edge, eats from the left', () => {
+    // mount: corner 0 (bottom right), first delay low; approach: side 0.9 -> left
+    const d0 = mount(0, GEO, seq(0, 0))
+    const walking = step(d0, { kind: 'tick' }, 2500, GEO, seq(0.9))
+    expect(walking.side).toBe('left')
+    const { d: chomping, at } = until(walking, 2550, 'chomping')
+    expect(chomping.facing).toBe('right')
+    expect(xAt(chomping, at)).toBe(GEO.figureLeft + T.SLIVER - GEO.w)
+    const half = run(chomping, at, at + T.EAT_MIN_MS / 2)
+    expect(xAt(half, at + T.EAT_MIN_MS / 2)).toBeGreaterThan(GEO.figureLeft + T.SLIVER - GEO.w)
+  })
+
+  it('walks on a diagonal: from a top corner, the path ends at the figure height', () => {
+    const d0 = mount(0, GEO, seq(0.3, 0))
+    expect(yAt(d0, 0)).toBe(4)
+    const walking = step(d0, { kind: 'tick' }, 2500, GEO, seq(0.1))
+    const mid = (walking.t0 + walking.t1) / 2
+    expect(yAt(walking, mid)).toBeGreaterThan(4)
+    expect(yAt(walking, walking.t1)).toBeCloseTo(EAT_Y)
+  })
+
+  it('a left-side eater runs off the left edge', () => {
+    const walking = step(mount(0, GEO, seq(0, 0)), { kind: 'tick' }, 2500, GEO, seq(0.9))
+    const { d: chomping, at } = until(walking, 2550, 'chomping')
+    const fled = step(chomping, { kind: 'tapDino' }, at + 10, GEO, low)
+    expect(fled.facing).toBe('left')
+    expect(xAt(fled, fled.t1)).toBe(-GEO.w - 8)
+  })
+})
+
+describe('temperament: one eager eater, the rest mostly wanderers', () => {
+  const seq = (...v: number[]) => { let i = 0; return () => v[i++] ?? 0 }
+
+  it('an eager dinosaur sets off within 1.5 s and goes straight for the figure', () => {
+    const d = mount(0, GEO, low, 'eager')
+    const walking = tick(d, 1500)
+    expect(walking.state).toBe('walking')
+    const { d: chomping } = until(walking, 1550, 'chomping', 20_000)
+    expect(chomping.eaten).toBe(0)
+  })
+
+  it('a wanderer never eats on its first trip, even with every roll in favour', () => {
+    const d = mount(0, GEO, low, 'wanderer')
+    // The first trip: out to a spot and back home, about 11.5 s from mount with every roll at 0.
+    const later = run(d, 0, 11_000)
+    expect(later.trips).toBe(1)
+    expect(later.state).toBe('walking')
+    expect(later.eaten).toBe(0)
+  })
+
+  it('after its first trip a wanderer eats only when the appetite roll is under 1 in 4', () => {
+    const home: Dino = { ...mount(0, GEO, low, 'wanderer'), trips: 1, next: 1000 }
+    expect(step(home, { kind: 'tick' }, 1000, GEO, seq(0.9, 0.5, 0.5)).then).toBe('wanderBack')
+    expect(step(home, { kind: 'tick' }, 1000, GEO, seq(0.1, 0)).then).toBe('arriveFigure')
+  })
+})
+

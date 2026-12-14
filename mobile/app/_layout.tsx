@@ -38,7 +38,7 @@ export default function Layout() {
           contentStyle: { backgroundColor: theme.colors.bg },
         }}
       >
-        <Stack.Screen name="index" options={{ title: 'RevTile' }} />
+        <Stack.Screen name="index" options={{ title: 'RevTile', headerShown: false }} />
         <Stack.Screen name="feed" options={{ title: 'Sales' }} />
         <Stack.Screen name="who" options={{ title: 'Who' }} />
         <Stack.Screen name="settings" options={{ title: 'Settings' }} />

@@ -12,7 +12,7 @@ import { runInNewContext } from 'node:vm'
 
 export const ART = fileURLToPath(new URL('../../dashboard/revtile-art.js', import.meta.url))
 export const OUT = fileURLToPath(new URL('../src/art/sprites.generated.ts', import.meta.url))
-const KEEP = ['stego', 'raptor', 'bronto', 'trike', 'poop']
+const KEEP = ['stego', 'raptor', 'bronto', 'trike', 'poop', 'volcano']
 const TIMINGS = ['SLIVER', 'AWAY_MIN_MS', 'AWAY_MAX_MS', 'EAT_MIN_MS', 'EAT_MAX_MS', 'BITE_MS', 'CRUMB_MS', 'RUN_SPEED', 'RUN_MIN_MS', 'RUN_MAX_MS', 'RUN_STEP_MS'] as const
 
 function isRecord(v: unknown): v is Record<string, unknown> {
