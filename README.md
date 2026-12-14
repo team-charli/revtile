@@ -108,6 +108,8 @@ Each store still has to reach it, so it needs a public HTTPS address: your own d
 
 **RevTile** for iPhone and Android shows your RevTile's numbers and puts every sale on your lock screen: *"New subscriber 🦖 · Someone just started Starter (App Store) for $9.99."* It works with Raptor, Triceratops and Brontosaurus.
 
+<img src="docs/art/revtile-notification.png" alt="A RevTile sale notification on an iPhone lock screen: New subscriber, someone just started Pro (monthly) on the App Store for €9.99" width="300">
+
 ```
 revtile phone          # prints a QR code: scan it with the RevTile app
 revtile phone list     # paired phones, notifications on, last push
