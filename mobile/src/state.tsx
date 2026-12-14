@@ -13,6 +13,11 @@ import type { PairTarget } from './lib/pair'
 import { registerForPush, type PushState } from './lib/push'
 import { type Server, ServerStore } from './lib/servers'
 
+/** Whether the phone lets RevTile show notifications right now. */
+export async function notificationsAllowed(): Promise<boolean> {
+  return (await Notifications.getPermissionsAsync()).granted
+}
+
 /** The demo's test notification, shown on this phone at once. */
 async function localNotify(title: string, body: string): Promise<void> {
   await Notifications.scheduleNotificationAsync({ content: { title, body }, trigger: null })
@@ -20,7 +25,9 @@ async function localNotify(title: string, body: string): Promise<void> {
 
 /** The built-in demo answers from the phone; every other server over the network. */
 export function apiFor(server: Server): RevTileApi {
-  return server.demo ? new DemoApi(Date.now, localNotify) : new DeviceApi(server)
+  return server.demo
+    ? new DemoApi(Date.now, localNotify, { types: () => server.notifyTypes, allowed: notificationsAllowed })
+    : new DeviceApi(server)
 }
 
 const store = new ServerStore({

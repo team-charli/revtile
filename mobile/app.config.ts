@@ -37,6 +37,8 @@ export default (): ExpoConfig => ({
     infoPlist: {
       ITSAppUsesNonExemptEncryption: false,
       NSCameraUsageDescription: CAMERA_WHY,
+      // A RevTile on the home network (http on a private address) triggers iOS's Local Network prompt.
+      NSLocalNetworkUsageDescription: 'RevTile connects to your own RevTile server when it runs on your home network.',
     },
     privacyManifests: {
       NSPrivacyTracking: false,

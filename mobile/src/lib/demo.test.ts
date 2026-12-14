@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'bun:test'
-import type { FeedEvent } from './api'
+import type { EventType, FeedEvent } from './api'
 import { DEMO_SERVER, DemoApi } from './demo'
 
 const NOW = Date.parse('2026-12-14T18:00:00Z')
 const H = 3_600_000
-const api = (now = NOW, notify: (t: string, b: string) => Promise<void> = async () => {}) => new DemoApi(() => now, notify)
+const api = (now = NOW, notify: (t: string, b: string) => Promise<void> = async () => {}, o: { types?: EventType[]; allowed?: boolean } = {}) =>
+  new DemoApi(() => now, notify, { types: () => o.types ?? ['started', 'renewed'], allowed: async () => o.allowed ?? true })
 
 async function all(a: DemoApi): Promise<FeedEvent[]> {
   const out: FeedEvent[] = []
@@ -114,3 +115,23 @@ describe('sample customers', () => {
     }
   })
 })
+
+describe('the demo test notification', () => {
+  it('says plainly that notifications are off, and sends nothing, when iOS has them blocked', async () => {
+    const sent: string[] = []
+    const r = await api(NOW, async (t) => { sent.push(t) }, { allowed: false }).test()
+    expect(r.ok).toBe(false)
+    expect(r.error).toMatch(/Notifications are off for RevTile/)
+    expect(sent).toEqual([])
+  })
+  it('uses the first kind that is switched on, titled as the server titles it', async () => {
+    const sent: string[] = []
+    await api(NOW, async (t, b) => { sent.push(`${t}|${b}`) }, { types: ['renewed'] }).test()
+    expect(sent[0]).toMatch(/^Renewal 🦖\|.+ \((App Store|Play|Stripe)\) just renewed for .+\.$/)
+  })
+  it('asks for a kind to be switched on when none is', async () => {
+    const r = await api(NOW, async () => {}, { types: [] }).test()
+    expect(r).toEqual({ ok: false, error: 'Turn on at least one kind of notification first.' })
+  })
+})
+

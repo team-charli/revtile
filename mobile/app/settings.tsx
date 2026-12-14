@@ -2,7 +2,8 @@
 import { router } from 'expo-router'
 import { LINKS } from '../src/links'
 import { useState } from 'react'
-import { Linking, ScrollView, StyleSheet, Switch, Text, View } from 'react-native'
+import { Alert, Linking, ScrollView, StyleSheet, Switch, Text, View } from 'react-native'
+import { notificationsAllowed } from '../src/state'
 import { Button, Small, Tile } from '../src/components/ui'
 import { EVENT_TYPES, type EventType } from '../src/lib/api'
 import { EVENT_NAMES } from '../src/lib/format'
@@ -13,6 +14,7 @@ import { theme } from '../src/theme'
 export default function Settings() {
   const { servers, active, setActive, update, forget, guard } = useRevTile()
   const [note, setNote] = useState<string | null>(null)
+  const [blocked, setBlocked] = useState(false)
   if (!active) return <View style={styles.screen} />
 
   const save = async (change: Parameters<typeof update>[1]) => {
@@ -27,17 +29,29 @@ export default function Settings() {
     const types = on ? [...new Set([...cur.notifyTypes, t])] : cur.notifyTypes.filter((x) => x !== t)
     return { notifyTypes: EVENT_TYPES.filter((x) => types.includes(x)) }
   })
+  // The phone's own switch first: with notifications off nothing can arrive, so say so plainly.
   const test = async () => {
+    if (!(await notificationsAllowed().catch(() => false))) {
+      setBlocked(true)
+      setNote('Notifications are off for RevTile. Turn them on in Settings, then try again.')
+      return
+    }
+    setBlocked(false)
     try {
       const r = await guard((api) => api.test())
       setNote(r ? (r.ok ? 'Sent. It should land in a moment.' : r.error ?? 'Not sent.') : null)
-    } catch (err) {
-      setNote(err instanceof Error ? err.message : String(err))
+    } catch {
+      setNote("Couldn't send the test. Try again in a moment.")
     }
   }
   const unpair = async () => {
-    await guard((api) => api.unpair()).catch(() => null)
-    await forget(active.id)
+    const { name, demo, id } = active
+    const reached = await guard((api) => api.unpair()).then(() => true, () => false)
+    await forget(id)
+    // Unpairing is how a user withdraws: if the server never heard it, say so rather than pretend.
+    if (!reached && !demo) {
+      Alert.alert(`${name} still has this phone`, `This phone forgot ${name}, but couldn't reach it. Remove the phone there with "revtile phone revoke", or turn notifications off for RevTile in Settings.`)
+    }
     router.replace('/')
   }
 
@@ -62,6 +76,7 @@ export default function Settings() {
         </View>
         <Button title="Send a test notification" onPress={test} />
         {note ? <Small>{note}</Small> : null}
+        {blocked ? <Button title="Open Settings" tone="soft" onPress={() => void Linking.openSettings()} /> : null}
       </Tile>
       <Button title={`Unpair ${active.name}`} tone="bad" onPress={unpair} />
       <Button title="Help" tone="soft" onPress={() => void Linking.openURL(LINKS.help)} />

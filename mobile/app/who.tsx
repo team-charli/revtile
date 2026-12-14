@@ -12,14 +12,14 @@ export default function Who() {
   const { guard } = useRevTile()
   const params = useLocalSearchParams<{ id?: string }>()
   const [id, setId] = useState(params.id ?? '')
-  const [answer, setAnswer] = useState<UserAnswer | null>(null)
+  const [answer, setAnswer] = useState<(UserAnswer & { id: string }) | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const look = async (which = id) => {
     if (!which.trim()) return
     try {
       const a = await guard((api) => api.user(which.trim()))
-      if (a) { setAnswer(a); setError(null) }
+      if (a) { setAnswer({ ...a, id: which.trim() }); setError(null) }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     }
@@ -41,7 +41,7 @@ export default function Who() {
       {error ? <Small tone="bad">{error}</Small> : null}
       {answer && ent ? (
         <>
-          <Tile label={id.trim()}>
+          <Tile label={answer.id}>
             <Big>{ent.paying ? 'Paying' : 'Not paying'}</Big>
             {ent.paying ? <Small tone="green">{STORE_NAMES[ent.store ?? ''] ?? ent.store} · {nameOf(ent.productId)} · until {formatDay(ent.until)}</Small> : null}
             {!answer.subscriptions.length ? <Small>RevTile has no subscription for this user id.</Small> : null}

@@ -5,8 +5,8 @@
  * calls) but calls none: no address, no token, nothing leaves the phone. Its test notification is
  * a local one.
  */
-import type { Booked, Environment, EventType, FeedEvent, Status, UserAnswer } from './api'
-import { STORE_NAMES } from './format'
+import { type Booked, type Environment, EVENT_TYPES, type EventType, type FeedEvent, type Status, type UserAnswer } from './api'
+import { EVENT_NAMES, STORE_NAMES } from './format'
 
 export const DEMO_SERVER = { name: 'RevTile demo (sample data)', url: 'revtile-demo:', token: '' }
 
@@ -161,10 +161,35 @@ function money(micros: number, currency: string): string {
   return new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(micros / 1_000_000)
 }
 
+/** Each kind's notification text, in the server's words (worker/src/copy.ts). */
+function bodyFor(type: EventType, product: string, store: string, price: string): string {
+  const bodies: Record<EventType, string> = {
+    started: `Someone just started ${product} (${store}) for ${price}.`,
+    trial_started: `Someone just started a ${product} trial (${store}).`,
+    converted: `A trial just turned into ${product} (${store}) for ${price}.`,
+    renewed: `${product} (${store}) just renewed for ${price}.`,
+    canceled: `Someone turned off auto-renew on ${product} (${store}).`,
+    uncanceled: `Someone turned auto-renew back on for ${product} (${store}).`,
+    billing_issue: `A ${product} payment failed (${store}).`,
+    recovered: `A failed ${product} payment went through (${store}).`,
+    expired: `A ${product} subscription ended (${store}).`,
+    refunded: `${store} refunded ${price} of ${product}.`,
+  }
+  return bodies[type]
+}
+
+export interface DemoOptions {
+  /** The kinds switched on for this demo (Settings). */
+  types?: () => readonly EventType[]
+  /** Whether iOS or Android lets RevTile show notifications. */
+  allowed?: () => Promise<boolean>
+}
+
 export class DemoApi {
   constructor(
     private readonly now: () => number = Date.now,
     private readonly notify: (title: string, body: string) => Promise<void> = async () => {},
+    private readonly opts: DemoOptions = {},
   ) {}
 
   private all(): FeedEvent[] {
@@ -224,13 +249,20 @@ export class DemoApi {
 
   async setPush(_p: { pushToken: string | null; notifyTypes: readonly EventType[]; includeSandbox: boolean }): Promise<void> {}
 
-  /** A local notification shaped like the server's for a new subscriber. */
+  /** A local notification, in the server's words, for the first kind switched on. Says so plainly when
+   *  the phone has notifications off or no kind is on, and sends nothing then. */
   async test(): Promise<{ ok: boolean; error: string | null }> {
-    const sale = this.all().find((e) => e.type === 'started' && e.environment === 'production')
-    const product = sale?.productName ?? PLANS.pro_monthly.name
-    const store = STORE_NAMES[sale?.store ?? 'apple'] ?? 'App Store'
-    const price = money(sale?.priceMicros ?? 9_990_000, sale?.currency ?? 'USD')
-    await this.notify('New subscriber 🦖', `Someone just started ${product} (${store}) for ${price}.`)
+    if (this.opts.allowed && !(await this.opts.allowed())) {
+      return { ok: false, error: 'Notifications are off for RevTile. Turn them on in Settings, then try again.' }
+    }
+    const types = this.opts.types ? this.opts.types() : ['started' as const]
+    const type = EVENT_TYPES.find((t) => types.includes(t))
+    if (!type) return { ok: false, error: 'Turn on at least one kind of notification first.' }
+    const sample = this.all().find((e) => e.environment === 'production' && e.currency !== null) ?? null
+    const product = sample?.productName ?? PLANS.pro_monthly.name
+    const store = STORE_NAMES[sample?.store ?? 'apple'] ?? 'App Store'
+    const price = money(sample?.priceMicros ?? 9_990_000, sample?.currency ?? 'USD')
+    await this.notify(`${EVENT_NAMES[type]} 🦖`, bodyFor(type, product, store, price))
     return { ok: true, error: null }
   }
 
