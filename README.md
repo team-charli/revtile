@@ -166,23 +166,45 @@ Sell on only one or two stores? Skip the rest. A store without credentials is si
 
 ## Your app's side
 
-This is for Raptor and Triceratops, where RevTile is your subscription backend. (In Brontosaurus Mode your own backend keeps that job.) RevTile has no SDK. Use Apple's StoreKit, Google Play Billing and Stripe Checkout directly, and pass your own user id with each purchase:
+This is for Raptor and Triceratops, where RevTile is your subscription backend. (In Brontosaurus Mode your own backend keeps that job.) RevTile has no SDK: your app uses the stores' own purchase libraries (StoreKit 2, Play Billing, or expo-iap in an Expo app), and your server talks to RevTile with your `ENTITLEMENT_TOKEN`, which never goes into the app.
 
-- **App Store:** set `appAccountToken` to a UUID for your user. After a purchase, POST the signed transaction to `/apple/verify`.
-- **Google Play:** set `obfuscatedAccountId` to your user id. After a purchase, POST the purchase token to `/google/verify`.
-- **Stripe:** set `client_reference_id` on the Checkout Session, or `metadata.user_id` on the subscription.
+1. **One account token per user.** When a user signs in, your server asks RevTile for that user's token and hands it to the app:
 
-To ask whether someone is paying, have your server call `GET /entitlement/<user id>` on your RevTile (Worker or server) with `Authorization: Bearer <ENTITLEMENT_TOKEN>`. The answer looks like this:
+   ```http
+   POST /accounts/token          Authorization: Bearer <ENTITLEMENT_TOKEN>
+   { "userId": "<your user id>" }
+   → { "userId": "...", "appAccountToken": "<uuid>", "obfuscatedAccountId": "<uuid>" }
+   ```
 
-```json
-{ "paying": true, "store": "apple", "productId": "pro_monthly", "until": "2027-01-14T08:00:00Z" }
-```
+   Your user ids keep whatever shape they have (Firebase, Clerk, numbers). The app passes `appAccountToken` with every App Store purchase and `obfuscatedAccountId` with every Play purchase. On the web, set Stripe Checkout's `client_reference_id` to your user id.
 
-A purchase without a user id is still kept, and shows as unattributed on the dashboard. The `userId` you send to `/apple/verify` or `/google/verify` is a claim your app makes, and RevTile uses it only when the store carries no account token. `appAccountToken` and `obfuscatedAccountId` are what bind a purchase to a user. Have your server, not the device, call the verify routes if that matters to you.
+2. **Verify through your server.** After a purchase or a restore, the app sends what the store gave it (StoreKit 2's signed transaction, or Play's purchase token) to **your** server, which forwards it with the signed-in user's id:
+
+   ```http
+   POST /apple/verify            Authorization: Bearer <ENTITLEMENT_TOKEN>
+   { "signedTransaction": "...", "userId": "<your user id>" }
+
+   POST /google/verify           Authorization: Bearer <ENTITLEMENT_TOKEN>
+   { "purchaseToken": "...", "userId": "<your user id>" }
+   ```
+
+   RevTile checks the store's signature, records the purchase for that user, and answers `{ "access": true, "paying": true, … }`. If the purchase's account token belongs to a different user, it answers **409** `belongs_to_another_account` and binds nothing. The app should finish (iOS) or let RevTile acknowledge (Play) a purchase only after this answer.
+
+3. **Gate on `access`.** To ask whether a user may use the paid part of your app, your server calls:
+
+   ```http
+   GET /entitlement/<your user id>    Authorization: Bearer <ENTITLEMENT_TOKEN>
+   → { "access": true, "paying": true, "store": "apple", "productId": "pro_monthly",
+       "until": "2027-01-14T08:00:00Z", "environment": "production" }
+   ```
+
+   `access` is what unlocks the app. It counts test purchases too, so TestFlight, Play testing and App Review all work; only test accounts can make those. `paying` is real money only, and is what revenue and the dashboard count.
+
+The store notifications you set up keep every subscription current: renewals, cancellations, refunds and expiries change the answer without the app doing anything. A verify call from the device itself (no token) still records the purchase, but only the store's own account token can tie it to a user.
 
 ## The paying rule
 
-A subscription counts as paying while it is a production subscription in a live state (active, trialing or in a billing grace period) and its period, or its grace period, is still ahead. Cancelling stops renewal, not access: a cancelled subscription keeps paying until its period ends. A refund ends it at once. Sandbox purchases are recorded and never counted. Because stores renew a little after the period ends (Stripe charges about an hour later, Play and Apple around expiry), an auto-renewing subscription stays paying for a renewal lag of 24 hours past its period, then stops unless the renewal arrives. The lag is the setting `RENEWAL_LAG_HOURS` (a Worker var, or the server's environment), and `0` turns it off. A subscription set not to renew gets no lag. Every 6 hours your RevTile re-reads, from its store, any live subscription whose period ended without a renewal (after 6 hours for Stripe, 12 for Apple and Play). That way a missed renewal is caught before the lag runs out.
+A subscription counts as paying while it is a production subscription in a live state (active, trialing or in a billing grace period) and its period, or its grace period, is still ahead. Cancelling stops renewal, not access: a cancelled subscription keeps paying until its period ends. A refund ends it at once. Sandbox (test) purchases are recorded and never counted as paying; they do give `access`, so testers and App Review can use the app. Because stores renew a little after the period ends (Stripe charges about an hour later, Play and Apple around expiry), an auto-renewing subscription stays paying for a renewal lag of 24 hours past its period, then stops unless the renewal arrives. The lag is the setting `RENEWAL_LAG_HOURS` (a Worker var, or the server's environment), and `0` turns it off. A subscription set not to renew gets no lag. Every 6 hours your RevTile re-reads, from its store, any live subscription whose period ended without a renewal (after 6 hours for Stripe, 12 for Apple and Play). That way a missed renewal is caught before the lag runs out.
 
 ## Project layout
 
