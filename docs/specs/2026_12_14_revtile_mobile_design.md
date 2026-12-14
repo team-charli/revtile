@@ -328,7 +328,7 @@ for everyone. So each tap of "See the demo" gets its own row.
 - A phone section with a screenshot of a real notification.
 - A new row in "Where your data lives": notification text passes through Expo and
   Apple or Google. Nothing else leaves the owner's accounts.
-- The README's modes section gains 🪲 Trilobite Mode, and the phone section links
+- The README's modes section gains Trilobite Mode, and the phone section links
   `docs/trilobite.md`.
 - `docs/brontosaurus.md` gains "Send RevTile your sales": the `/admin/ingest` call,
   with examples in TypeScript, Python and curl.
