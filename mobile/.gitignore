@@ -1,0 +1,8 @@
+node_modules/
+.expo/
+ios/
+android/
+google-services.json
+GoogleService-Info.plist
+*.p8
+*.jks
