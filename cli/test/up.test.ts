@@ -146,6 +146,19 @@ describe('revtile up, on Cloudflare', () => {
     expect(plain(s.io.out() + s.io.errs())).not.toContain('MIGTAgEA')
   })
 
+  it('after the claim hour, a signed-out rerun asks for a Cloudflare login instead of making a second temporary account', async () => {
+    const s = setup()
+    expect(await run(['up', '--dir', s.dir], s.io)).toBe(0)
+    // Within the hour, wrangler still holds the temporary account: the rerun deploys there again.
+    expect(await run(['up', '--dir', s.dir], s.io)).toBe(0)
+    expect(s.io.runs.filter((r) => r.args[0] === 'deploy').length).toBe(2)
+    // An hour later the account is claimed (or gone); wrangler is signed out.
+    const later = makeIo({ home: s.home, now: Date.now() + 61 * 60_000, env: { REVTILE_WORKER_SOURCE: workerSource() }, exec: (cmd, args) => (args[0] === 'whoami' ? { code: 0, output: 'You are not authenticated.' } : { code: 0, output: '' }) })
+    expect(await run(['up', '--dir', s.dir], later)).not.toBe(0)
+    expect(later.runs.some((r) => r.args[0] === 'deploy')).toBe(false)
+    expect(later.errs()).toMatch(/wrangler login --device --browser=false/)
+  })
+
   it('a failed deploy exits non-zero, shows wrangler\'s words and saves no login', async () => {
     const s = setup({ deployFails: true })
     expect(await run(['up', '--dir', s.dir], s.io)).not.toBe(0)

@@ -14,7 +14,11 @@ import { fg } from '../format'
 import { CliError, type Io } from '../io'
 
 const SECRETS_FILE = '.revtile.env'
-const IGNORED = [SECRETS_FILE, '.revtile-state/', '.revtile-workerd.log', 'node_modules/', '.wrangler/']
+/** What the last deploy from this folder was: { url, temporary, firstTemporaryAt }. No secrets. */
+const DEPLOY_FILE = '.revtile-deploy.json'
+/** A temporary account's claim window, less a margin: within it wrangler still holds its credentials. */
+const TEMPORARY_WINDOW_MS = 55 * 60_000
+const IGNORED = [SECRETS_FILE, DEPLOY_FILE, '.revtile-state/', '.revtile-workerd.log', 'node_modules/', '.wrangler/']
 const HEALTH_TRIES = 30
 const DEFAULT_PORT = 8787
 
@@ -81,6 +85,19 @@ function oneLine(path: string, kind: 'pem' | 'json'): string {
   }
   if (!/-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(raw)) throw new CliError(`${path} is not a private key (.p8).`)
   return raw.trim().replace(/\r?\n/g, '\\n')
+}
+
+interface DeployRecord { url: string; temporary: boolean; firstTemporaryAt: number | null }
+
+function readDeploy(dir: string): DeployRecord | null {
+  const path = join(dir, DEPLOY_FILE)
+  if (!existsSync(path)) return null
+  try {
+    const raw: unknown = JSON.parse(readFileSync(path, 'utf8'))
+    if (typeof raw !== 'object' || raw === null) return null
+    const o = raw as Record<string, unknown>
+    return { url: String(o.url ?? ''), temporary: o.temporary === true, firstTemporaryAt: typeof o.firstTemporaryAt === 'number' ? o.firstTemporaryAt : null }
+  } catch { return null }
 }
 
 const token = (): string => randomBytes(32).toString('hex')
@@ -152,12 +169,26 @@ export const up: Command = {
     } else {
       const who = await io.exec('wrangler', ['whoami'], { cwd: dir })
       const signedOut = /not authenticated/i.test(who.output)
+      const last = readDeploy(dir)
+      // Deployed from here before, and past the temporary account's hour (claimed, or gone): signed
+      // out now means a login is due, never a second temporary account.
+      if (signedOut && last && !(last.temporary && last.firstTemporaryAt !== null && io.now() - last.firstTemporaryAt < TEMPORARY_WINDOW_MS)) {
+        throw new CliError([
+          `This RevTile was deployed before (${last.url}), and wrangler is not signed in to its account.`,
+          'Sign wrangler in, then run `revtile up` again:',
+          '  wrangler login                              # on a computer with a browser',
+          '  wrangler login --device --browser=false     # anywhere else: open the link it prints and approve',
+        ].join('\n'))
+      }
       const deploy = await io.exec('wrangler', ['deploy', ...(signedOut ? ['--temporary'] : []), '--secrets-file', secretsPath], { cwd: dir })
       if (deploy.code !== 0) throw new CliError(`wrangler deploy failed:\n${deploy.output.trim()}`)
       const found = deploy.output.match(/https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev/)
       if (!found) throw new CliError(`wrangler deployed, but its output named no workers.dev address:\n${deploy.output.trim()}`)
       url = found[0]
       claim = deploy.output.match(/https:\/\/dash\.cloudflare\.com\/claim-preview\?\S+/)?.[0] ?? null
+      const firstTemporaryAt = signedOut ? (last?.temporary && last.firstTemporaryAt !== null ? last.firstTemporaryAt : io.now()) : null
+      const record: DeployRecord = { url, temporary: signedOut, firstTemporaryAt }
+      writeFileSync(join(dir, DEPLOY_FILE), JSON.stringify(record, null, 2) + '\n')
     }
 
     if (!(await healthy(io, url))) {
