@@ -10,6 +10,7 @@ export default defineWorkersConfig(async () => {
           singleWorker: true,
           wrangler: { configPath: './wrangler.jsonc' },
           miniflare: {
+            d1Databases: { FRESH_DB: { id: 'fresh-db' } },
             bindings: {
               TEST_MIGRATIONS: migrations,
               ENTITLEMENT_TOKEN: 'test-entitlement-token',

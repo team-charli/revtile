@@ -46,3 +46,11 @@ describe('migrate', () => {
     expect(tables(db)).toEqual(['_revtile_migrations'])
   })
 })
+
+describe('the Worker\'s self-migration copy', () => {
+  it('matches migrations/ exactly (run `bun worker/scripts/sync-migrations.ts` after adding one)', async () => {
+    const { readMigrations } = await import('../../worker/scripts/sync-migrations')
+    const { MIGRATIONS } = await import('../../worker/src/migrations.generated')
+    expect(MIGRATIONS).toEqual(readMigrations(new URL('../../worker/migrations', import.meta.url).pathname))
+  })
+})
