@@ -1,6 +1,6 @@
 /* dash-runtime.js: a small stand-in for the Claude Dashboard type's `dash` object, so the
-   RevTile page (revtile.js, unchanged) runs on any server. Triceratops Mode serves it before the
-   page's scripts. Plain JS, no dependencies, no build step.
+   RevTile page (revtile.js, unchanged) runs outside Claude. `revtile dashboard` serves it before
+   the page's scripts. Plain JS, no dependencies, no build step.
 
    What it does, in the type's own terms:
    - dash.data(id) -> {status, data, message, refreshing, truncated, columns, meta}. Reading a

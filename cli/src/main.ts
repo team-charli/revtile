@@ -1,4 +1,4 @@
-/** `revtile`: operate your own RevTile, in Raptor or Triceratops Mode, from a terminal.
+/** `revtile`: put up and operate your own RevTile, on Cloudflare (Raptor) or self-hosted (Triceratops).
  *  `run(argv, io)` is the whole CLI; src/cli.ts hands it the process. */
 import { bool, parseArgs } from './args'
 import type { Command, Ctx } from './command'

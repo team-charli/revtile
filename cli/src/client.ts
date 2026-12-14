@@ -72,7 +72,7 @@ export class Admin {
     if (res.status === 404 && path.startsWith('/admin/') && !(isRecord(parsed) && parsed.status === 'missing')) {
       throw new MissingRoute(
         `${this.target.url} has no admin API at ${path.split('?')[0]}: set ADMIN_TOKEN on your RevTile ` +
-        `(a Worker secret, or the server's env in Triceratops Mode) and run RevTile ${sinceFor(path)} or later.`,
+        `(\`revtile up\` makes one) and run RevTile ${sinceFor(path)} or later.`,
       )
     }
     if (!res.ok) throw new CliError(`${this.target.url} answered ${res.status} to ${method} ${path.split('?')[0]}: ${messageOf(parsed, text)}`, 1, res.status >= 500)

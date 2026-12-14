@@ -1,7 +1,7 @@
 /**
  * The admin API, mounted at /admin: what the `revtile` CLI reads, the same on
- * Cloudflare (Raptor Mode) and on the Bun server (Triceratops Mode), which runs
- * this app unchanged.
+ * Cloudflare (Raptor Mode) and self-hosted under workerd (Triceratops Mode), which
+ * runs this Worker unchanged.
  *
  * Every route needs `Authorization: Bearer <ADMIN_TOKEN>`, compared in constant
  * time; 401 otherwise. While ADMIN_TOKEN is unset every admin route answers 404.

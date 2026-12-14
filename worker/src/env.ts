@@ -6,14 +6,18 @@ export interface Env {
   /** Bearer token for the admin API at /admin/* (the `revtile` CLI's key): every
    *  admin route answers 404 while it is unset. Never the ENTITLEMENT_TOKEN. */
   ADMIN_TOKEN?: string
-  /** `triceratops` when the Bun server runs this app (it sets it); unset, Raptor Mode on Cloudflare. */
+  /** `triceratops` when it runs self-hosted under workerd (`revtile up --self-host` sets it); unset,
+   *  Raptor Mode on Cloudflare. */
   REVTILE_MODE?: string
+  /** Self-hosted only: the request header your proxy puts the client's address in (for example
+   *  X-Forwarded-For), for the phone routes' rate limit. Unset, no client header is trusted. */
+  CLIENT_ADDRESS_HEADER?: string
   /** This Worker's public URL, for the reconcile's check that Stripe still points here. */
   REVTILE_URL?: string
   /** Hours an auto-renewing row stays paying past its period end while the renewal is on its way (default 24; "0" turns it off). */
   RENEWAL_LAG_HOURS?: string
   /** Cloudflare's rate-limiting binding: /device/* requests per address and per device (limit.ts).
-   *  Nothing is stored by RevTile. Absent (Triceratops, or not configured): the in-memory limit. */
+   *  Nothing is stored by RevTile. Absent (not configured): the in-memory limit. */
   DEVICE_LIMITER?: { limit(o: { key: string }): Promise<{ success: boolean }> }
   POSTHOG_HOST?: string
   POSTHOG_PROJECT_API_KEY?: string

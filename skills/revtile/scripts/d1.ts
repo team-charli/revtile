@@ -1,5 +1,6 @@
-/** Runs read-only SQL against RevTile's database: the remote D1 through
- *  wrangler (Raptor Mode), or a local SQLite file (Triceratops Mode). */
+/** Runs read-only SQL against RevTile's D1 database on Cloudflare (Raptor Mode), through wrangler,
+ *  by its binding name (DB), since the database is named by wrangler when it creates it. A
+ *  self-hosted RevTile (Triceratops Mode) is read through `revtile` and the admin API instead. */
 export async function d1Query<T>(workerDir: string, database: string, sql: string): Promise<T[]> {
   const proc = Bun.spawn(['wrangler', 'd1', 'execute', database, '--remote', '--json', '--command', sql], { cwd: workerDir, stdout: 'pipe', stderr: 'pipe' })
   const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited])
@@ -8,21 +9,9 @@ export async function d1Query<T>(workerDir: string, database: string, sql: strin
   return parsed[0]?.results ?? []
 }
 
-export async function sqliteQuery<T>(file: string, sql: string): Promise<T[]> {
-  const { Database } = await import('bun:sqlite')
-  const db = new Database(file, { readonly: true })
-  try {
-    return db.query(sql).all() as T[]
-  } finally {
-    db.close()
-  }
-}
-
-/** `--sqlite <file>` reads the local file; otherwise `--worker-dir` and D1. */
+/** The D1 behind `--worker-dir` (`--database` names another binding or database). */
 export function queryFor(args: Record<string, string>): <T>(sql: string) => Promise<T[]> {
-  const file = args['sqlite']
-  if (file) return <T>(sql: string) => sqliteQuery<T>(file, sql)
   const dir = args['worker-dir']
-  if (!dir) throw new Error('pass --worker-dir <path> (Raptor Mode) or --sqlite <file> (Triceratops Mode)')
-  return <T>(sql: string) => d1Query<T>(dir, args['database'] ?? 'revtile', sql)
+  if (!dir) throw new Error('pass --worker-dir <path>, the folder `revtile up` made (a self-hosted RevTile: use `revtile status` and `revtile doctor`)')
+  return <T>(sql: string) => d1Query<T>(dir, args['database'] ?? 'DB', sql)
 }

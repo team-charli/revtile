@@ -43,6 +43,9 @@ describe('revtile quickstart', () => {
     const { out } = await go(['--mode', 'raptor'])
     expect(out).toMatch(/never ask me to paste a secret/i)
     expect(out).toContain('revtile phone')
+    expect(out).toContain('revtile up')
+    expect(out).toMatch(/from my app's code/i)
+    expect(out).not.toMatch(/Bun or Docker/)
   })
 
   it('refuses an unknown mode', async () => {

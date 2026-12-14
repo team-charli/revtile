@@ -20,7 +20,7 @@ const SETUP: Record<Mode, { name: string; claude: string; section: string; what:
     name: 'Triceratops Mode',
     claude: '/revtile setup --anywhere',
     section: '"/revtile setup --anywhere (Triceratops Mode)"',
-    what: 'on my own server with Bun or Docker and one SQLite file, its dashboard in my browser behind a password',
+    what: 'on my own machine: the same Worker under workerd (Cloudflare\'s open-source Workers runtime), no Cloudflare account, and the dashboard in my browser',
   },
   brontosaurus: {
     name: 'Brontosaurus Mode',
@@ -60,11 +60,11 @@ export function quickstartPrompt(mode: Mode | null): string {
   }
   lines.push(
     '',
-    'Ask me which stores I sell on (App Store, Google Play, Stripe) before you start, and skip the rest.',
+    'Work out which stores I sell on (App Store, Google Play, Stripe) from my app\'s code, ask me only if it doesn\'t say, and skip the rest.',
     'If I answer any question with "wd" (whatever dude), choose whatever leaves me the absolute minimum total moves, tell me in one line what you chose, and keep going; a wd stands for the rest of the setup. Do everything you can yourself; ask me only for what only I can do.',
-    'Never ask me to paste a secret into this chat: I type each key into its own prompt (wrangler, the server env, or `revtile login`) myself.',
+    'Never ask me to paste a secret into this chat: `revtile up` makes the tokens and reads the key files I name itself; any other key I type into its own prompt.',
     "Prove each store with a test notification, then tell me in a few lines: my RevTile's address, the dashboard link, and how my app asks whether a user is paying.",
-    'Last, the phone: tell me to install the RevTile app and run `revtile phone` in my own terminal to pair it; then check `revtile phone list` and send a test notification.',
+    'Last, the phone: run `revtile phone --link` and give me the link to tap on my phone (or show me `revtile phone`\'s QR code on a computer); then check `revtile phone list` and send a test notification.',
   )
   return lines.join('\n')
 }

@@ -6,7 +6,6 @@
   "workspaces": [
     "worker",
     "dashboard",
-    "server",
     "cli",
     "examples/sample-app/backend"
   ],

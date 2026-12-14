@@ -9,7 +9,7 @@
  * Sources (this folder): meta.json ({title}), params.json ({window}), datasets.template.json
  * (the D1 call template, the PostHog call template, every dataset's title and description and
  * the PostHog datasets' HogQL), datasets-sql.json (the D1 datasets' SQL, shared with the Worker's
- * admin API and the Triceratops server), index.html, revtile-logic.js, revtile-art.js (the pixel
+ * admin API), index.html, revtile-logic.js, revtile-art.js (the pixel
  * sprites and the dinosaurs) and revtile.js.
  *
  * Output: one JSON file per store document, named after its path with the slash as an
@@ -100,7 +100,7 @@ export function assertRead(sql: string, id: string): void {
 }
 
 /** The D1 datasets' SQL by id, from datasets-sql.json: the one copy the Worker's admin API
- *  and the Triceratops server read too. */
+ *  reads too. */
 export function readDatasetSql(dir: string = HERE): Record<string, string> {
   const raw: unknown = JSON.parse(readFileSync(join(dir, '..', 'worker', 'src', 'datasets-sql.json'), 'utf8'))
   if (!isRecord(raw) || !isRecord(raw.datasets)) throw new Error('datasets-sql.json needs datasets')

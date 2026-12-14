@@ -37,18 +37,6 @@
         "@types/bun": "latest",
       },
     },
-    "server": {
-      "name": "@revtile/server",
-      "version": "1.0.0",
-      "dependencies": {
-        "hono": "^4.7.10",
-        "stripe": "^17.7.0",
-      },
-      "devDependencies": {
-        "@types/bun": "^1.3.0",
-        "typescript": "~6.0.3",
-      },
-    },
     "worker": {
       "name": "@revtile/worker",
       "version": "1.0.0",
@@ -211,8 +199,6 @@
     "@poppinss/exception": ["@poppinss/exception@1.2.3", "", {}, "sha512-dCED+QRChTVatE9ibtoaxc+WkdzOSjYTKi/+uacHWIsfodVfpsueo3+DKpgU5Px8qXjgmXkSvhXvSCz3fnP9lw=="],
 
     "@revtile/dashboard": ["@revtile/dashboard@workspace:dashboard"],
-
-    "@revtile/server": ["@revtile/server@workspace:server"],
 
     "@revtile/worker": ["@revtile/worker@workspace:worker"],
 

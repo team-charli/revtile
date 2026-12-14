@@ -1,50 +1,52 @@
 # 🦏 Triceratops Mode: RevTile on any server
 
-Raptor Mode runs RevTile on Cloudflare. Triceratops Mode runs the same code anywhere Bun or Docker runs: a VPS, a home server, a spare laptop. Your subscriptions live in one SQLite file on that machine.
-
-What stays the same: every store check (Apple's signature chain, Google's Pub/Sub token, Stripe's signature), the paying rule, `GET /entitlement/<user id>`, the events sent to your PostHog, and the reconcile, which runs every 6 hours. The dashboard is the same page as the Claude one, served by the server at `/dashboard/` behind a password.
+Raptor Mode runs RevTile on Cloudflare. Triceratops Mode runs the same Worker on your own machine, a VPS, a home server or a spare laptop, under [workerd](https://workerd.dev): the open-source runtime that Cloudflare Workers itself runs on. It is not a port or a second implementation. The Worker, its store checks, its paying rule and its database schema are the same files in both modes.
 
 ## Run it
 
-With Docker:
+You need Node 22.19 or later.
 
 ```
-cp .env.example .env        # fill in what your stores need
-docker compose up -d
+revtile up --self-host
 ```
 
-With Bun (1.3 or newer):
+That copies the Worker to `~/revtile-worker` (or `--dir`), installs it, and makes its secrets. Then it starts it on `127.0.0.1:8787` (or `--port`) and logs the `revtile` CLI in to it. It listens on that machine only.
+
+- **The secrets** are in `~/revtile-worker/.revtile.env`, readable only by you and ignored by git. They are two random tokens (`ENTITLEMENT_TOKEN` for your server, `ADMIN_TOKEN` for the CLI and the phone), plus the store keys you give with `--apple-key` and `--google-service-account`.
+- **The data** is in `~/revtile-worker/.revtile-state`. The database creates and migrates itself on first start.
+- **The six-hourly reconcile** runs on a Durable Object alarm, as on Cloudflare.
+
+`revtile up --self-host` again restarts it with whatever you changed and keeps the tokens. Non-secret settings (`APPLE_BUNDLE_ID`, `GOOGLE_PLAY_PACKAGE_NAME`, `POSTHOG_PROJECT_API_KEY` and the rest) go in `wrangler.jsonc` under `vars`, as in Raptor Mode. Other secrets, such as `STRIPE_SECRET_KEY`, are lines you add to `.revtile.env`.
+
+To keep it running across reboots, run what `revtile up --self-host` starts as a service (systemd, launchd), from `~/revtile-worker`:
 
 ```
-bun install
-cp .env.example .env
-bun --env-file=.env server/src/main.ts
+npx workerd serve --experimental -s http=127.0.0.1:8787 --env-file .revtile.env --data-dir .revtile-state .
 ```
 
-It listens on port 8787, or `PORT`. The database is `REVTILE_DB` (default `/data/revtile.sqlite`), and the schema is applied at start-up.
+workerd marks its D1 support experimental, hence the flag.
 
-## Settings
+## The dashboard
 
-`.env.example` lists every setting. The ones particular to this mode:
-
-| Setting | What it does |
-|---|---|
-| `DASHBOARD_PASSWORD` | The dashboard's password (any user name). Without it the dashboard stays off |
-| `REVTILE_DB` | Where the SQLite file lives |
-| `POSTHOG_PERSONAL_API_KEY`, `POSTHOG_PROJECT_ID` | Optional. With them, the dashboard's "reached the bank" figures come from your PostHog's Stripe and App Store Connect sources. Without them those figures say "not wired" |
-| `POSTHOG_STRIPE_PREFIX`, `POSTHOG_APPLE_PREFIX` | The table prefixes you chose for those PostHog sources (Stripe's is often `stripe`) |
-
-The store settings (`APPLE_*`, `GOOGLE_*`, `STRIPE_*`, `ENTITLEMENT_TOKEN`) mean what they mean in Raptor Mode; see the guides under `skills/revtile/reference/`.
+`revtile dashboard` serves the dashboard page on your machine and opens your browser. The PostHog figures need `POSTHOG_PERSONAL_API_KEY` and `POSTHOG_PROJECT_ID` in that shell.
 
 ## A public address
 
-Apple, Google and Stripe have to reach your server over HTTPS. Pick one:
+Apple, Google and Stripe have to reach your RevTile over HTTPS. Pick one:
 
-- **Your own domain and a reverse proxy** in front of port 8787 (Caddy gets the certificate for you).
+- **Your own domain and a reverse proxy** in front of the port (Caddy gets the certificate for you).
 - **A tunnel**, if the machine has no public address.
 
-Then point each store at `https://<your address>/apple/notifications`, `/google/rtdn` and `/stripe/webhook`, exactly as in Raptor Mode, and set `REVTILE_URL` to that address.
+Then:
+
+- Point each store at `https://<your address>/apple/notifications`, `/google/rtdn` and `/stripe/webhook`, exactly as in Raptor Mode.
+- Set `REVTILE_URL` to that address.
+- Set `CLIENT_ADDRESS_HEADER` to the header your proxy puts the visitor's address in: `X-Forwarded-For` for most proxies, or `CF-Connecting-IP` behind a Cloudflare Tunnel. The phone app's routes are rate-limited by that address. With no header named, RevTile trusts none, because a visitor could set one themselves.
 
 ## Backups
 
-Your subscriptions are the SQLite file. Copy it somewhere safe on a schedule. `sqlite3 revtile.sqlite ".backup backup.sqlite"` makes a consistent copy while the server runs.
+Your subscriptions are the SQLite files under `.revtile-state/d1`. Copy that folder somewhere safe on a schedule. `sqlite3 <file> ".backup backup.sqlite"` makes a consistent copy of one file while RevTile runs.
+
+## Several machines
+
+workerd can run one RevTile across several machines that share an S3, R2, GCS or Azure bucket. That is its cluster mode, which workerd marks experimental. One machine is plenty for RevTile.

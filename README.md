@@ -54,7 +54,7 @@ Store notifications use a sliver of that. A renewal is one request and two rows,
 | The answer to "is this user paying?" | RevenueCat's API | Your Cloudflare account (your Worker), behind a password only you hold |
 | The code that runs all of it | RevenueCat's, closed | Your own copy of this repository (MIT) |
 
-The table is Raptor Mode. In Triceratops Mode, the Cloudflare rows become your own server and its SQLite file, and the dashboard can be your browser instead of Claude. In Brontosaurus Mode, the subscription rows stay wherever you already keep them. Every account in RevTile's column is one you already own or open yourself. No row says "RevTile", because there is no RevTile server for anything to live on.
+The table is Raptor Mode. In Triceratops Mode, the Cloudflare rows become your own machine (the same Worker under workerd, its database on that machine's disk), and the dashboard can be your browser instead of Claude. In Brontosaurus Mode, the subscription rows stay wherever you already keep them. Every account in RevTile's column is one you already own or open yourself. No row says "RevTile", because there is no RevTile server for anything to live on.
 
 The phone app adds one path: a notification's text goes from your server through Expo's push service to Apple (APNs) or Google (FCM). The app itself sends nothing to Charli. "See the demo" runs inside the app on sample data and talks to no server at all.
 
@@ -74,7 +74,7 @@ Add the plugin in Claude Code, then pick the setup for your mode (below):
 | Mode | Run | What it sets up |
 |---|---|---|
 | 🦖 Raptor (Cloudflare) | `/revtile setup` | Your database and Worker on Cloudflare, each store's notifications pointed at it, PostHog, the Claude dashboard, and a test notification through every pipe |
-| 🦏 Triceratops (your own server) | `/revtile setup --anywhere` | The same RevTile on your server with Bun or Docker and one SQLite file, its own dashboard behind a password, and the stores pointed at it |
+| 🦏 Triceratops (your own server) | `/revtile setup --anywhere` | The same RevTile Worker on your own machine under workerd, Cloudflare's open-source Workers runtime, with no Cloudflare account; the dashboard in your browser; the stores pointed at it |
 | 🦕 Brontosaurus (your own backend) | `/revtile brontosaurus` | The dashboard over the subscriptions you already keep. For the phone app, a RevTile with no store keys that your backend tells about each sale |
 
 Each takes one sitting. Then, in any mode, the [phone app](#the-phone-app) and [the CLI](#the-cli).
@@ -93,11 +93,11 @@ Each takes one sitting. Then, in any mode, the [phone app](#the-phone-app) and [
 
 **🦕 Brontosaurus Mode** is bring-your-own. You already keep subscriptions somewhere, and you want the dashboard (and, if you like, the phone app) without moving them. `/revtile brontosaurus` points the dashboard at your own queries; for the phone, your backend reports each sale to a RevTile with one call. See [docs/brontosaurus.md](docs/brontosaurus.md).
 
-**🦏 Triceratops Mode** runs anywhere. It's the same RevTile on your own server or laptop with Bun or Docker: one SQLite file, the same store checks, the same paying rule, and the same dashboard served by the server itself behind a password. No Cloudflare and no Claude needed to run it.
+**🦏 Triceratops Mode** runs anywhere. It's not a port: it's the same Worker, run by [workerd](https://workerd.dev), the open-source runtime Cloudflare Workers itself runs on, on your own server or laptop. The same store checks, the same paying rule, the same database schema, kept on that machine's disk. No Cloudflare account and no Claude needed to run it.
 
 ```
-docker compose up -d        # or: bun server/src/main.ts
-open http://localhost:8787/dashboard/
+revtile up --self-host      # copies the Worker, makes its secrets, starts it on 127.0.0.1:8787
+revtile dashboard           # the dashboard in your browser
 ```
 
 Each store still has to reach it, so it needs a public HTTPS address: your own domain behind a reverse proxy, or a tunnel. See [docs/triceratops.md](docs/triceratops.md). `/revtile setup --anywhere` walks it.
@@ -133,7 +133,9 @@ There are also single-file downloads for macOS, Linux and Windows on each [relea
 
 ```
 revtile quickstart --mode raptor                # a prompt to paste into your agent (Claude Code or any other) that sets RevTile up
-revtile login https://revtile.you.workers.dev   # or your server's address; asks for your ADMIN_TOKEN, never echoes it
+revtile up                                      # puts RevTile up on Cloudflare (no account yet? it prints a link to claim it) and logs in
+revtile up --self-host                          # or on this machine, under workerd
+revtile login https://revtile.you.workers.dev   # from another machine; asks for your ADMIN_TOKEN, never echoes it
 revtile status                                  # who just subscribed, who's paying, trials
 revtile who <user-id>                           # is this person paying, and their whole history
 revtile events --follow                         # subscribes, renewals and cancels as they land
@@ -143,13 +145,13 @@ revtile doctor                                  # is every store still reaching 
 revtile export --out revtile.csv                # every subscription and event
 ```
 
-`revtile dashboard` serves the same pixel-dinosaur page from your own machine, reachable only from it, and opens your browser. Your token stays in the terminal, never in the page. The CLI reads your Worker or server through its admin API, which stays off until you set `ADMIN_TOKEN`.
+`revtile dashboard` serves the same pixel-dinosaur page from your own machine, reachable only from it, and opens your browser. Your token stays in the terminal, never in the page. The CLI reads your Worker through its admin API, which stays off until it has an `ADMIN_TOKEN` (`revtile up` makes one).
 
 ## What you need
 
 | | 🦖 Raptor | 🦏 Triceratops | 🦕 Brontosaurus |
 |---|---|---|---|
-| Where it runs | A Cloudflare account (free is fine), `wrangler` logged in | A server or laptop with Bun or Docker, reachable over public HTTPS | Your existing backend; a Cloudflare account too if you want the phone app |
+| Where it runs | A Cloudflare account (free is fine). With none yet, `revtile up` deploys to a temporary one you claim with one tap | A server or laptop with Node 22.19+, reachable over public HTTPS | Your existing backend; a Cloudflare account too if you want the phone app |
 | Claude | Claude Code, plus the Cloudflare and PostHog connectors for the dashboard | Claude Code for setup only; the dashboard is in your browser | Claude Code, plus a connector to wherever your subscriptions live |
 | PostHog | A project. Its Stripe and App Store Connect sources supply "what reached the bank" | The same, optional | Optional |
 | Store credentials | Each store you sell on (below) | Each store you sell on (below) | None: your backend already handles the stores |
@@ -168,7 +170,7 @@ Sell on only one or two stores? Skip the rest. A store without credentials is si
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/team-charli/revtile/tree/main/worker)
 
-The button copies RevTile's Worker into your own GitHub and deploys it on your own Cloudflare account: the database is created for you, and it asks for the two tokens. With an agent you never need it: the setup does this for you.
+The button copies RevTile's Worker into your own GitHub and deploys it on your own Cloudflare account: the database is created for you, and it asks for the two tokens. With an agent you never need it: `revtile up` does this for you, without a Cloudflare account to start with.
 
 ## Your app's side
 
@@ -223,15 +225,14 @@ The store notifications you set up keep every subscription current: renewals, ca
 
 ## The paying rule
 
-A subscription counts as paying while it is a production subscription in a live state (active, trialing or in a billing grace period) and its period, or its grace period, is still ahead. Cancelling stops renewal, not access: a cancelled subscription keeps paying until its period ends. A refund ends it at once. Sandbox (test) purchases are recorded and never counted as paying; they do give `access`, so testers and App Review can use the app. Because stores renew a little after the period ends (Stripe charges about an hour later, Play and Apple around expiry), an auto-renewing subscription stays paying for a renewal lag of 24 hours past its period, then stops unless the renewal arrives. The lag is the setting `RENEWAL_LAG_HOURS` (a Worker var, or the server's environment), and `0` turns it off. A subscription set not to renew gets no lag. Every 6 hours your RevTile re-reads, from its store, any live subscription whose period ended without a renewal (after 6 hours for Stripe, 12 for Apple and Play). That way a missed renewal is caught before the lag runs out.
+A subscription counts as paying while it is a production subscription in a live state (active, trialing or in a billing grace period) and its period, or its grace period, is still ahead. Cancelling stops renewal, not access: a cancelled subscription keeps paying until its period ends. A refund ends it at once. Sandbox (test) purchases are recorded and never counted as paying; they do give `access`, so testers and App Review can use the app. Because stores renew a little after the period ends (Stripe charges about an hour later, Play and Apple around expiry), an auto-renewing subscription stays paying for a renewal lag of 24 hours past its period, then stops unless the renewal arrives. The lag is the setting `RENEWAL_LAG_HOURS` (a Worker var), and `0` turns it off. A subscription set not to renew gets no lag. Every 6 hours your RevTile re-reads, from its store, any live subscription whose period ended without a renewal (after 6 hours for Stripe, 12 for Apple and Play). That way a missed renewal is caught before the lag runs out.
 
 ## Project layout
 
 ```
 .claude-plugin/   the Claude Code plugin
 skills/revtile/   the /revtile skill and its setup scripts
-worker/           the RevTile Worker (TypeScript, Hono, D1)
-server/           Triceratops Mode: the same Worker on Bun with SQLite, plus Docker
+worker/           the RevTile Worker (TypeScript, Hono, D1), on Cloudflare or self-hosted under workerd
 cli/              the revtile command
 dashboard/        the dashboard's page, logic and datasets
 mobile/           the RevTile phone app (Expo)

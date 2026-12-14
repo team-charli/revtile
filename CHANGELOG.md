@@ -3,9 +3,13 @@
 ## 1.3.0, unreleased (ships when both store listings are live)
 
 - **RevTile for iPhone and Android.** Pair with `revtile phone` and a QR code; your RevTile's numbers on the phone; every sale on your lock screen through Expo's push service. The dinosaurs come from every side, one eats at once and the rest wander, and a volcano erupts.
-- **The server:** paired devices (`/admin/devices`, `/device/*`), a push on each new sale (never on imports), product display names (`/admin/products`), booked money per currency, Brontosaurus ingest (`POST /admin/ingest`), and a rate limit on the phone's routes: 60 requests a minute per address and per device, by Cloudflare's rate-limit binding on Workers and in memory on Triceratops. "See the demo" runs inside the app, on sample data, and talks to no server. Migration `0003_phone.sql`.
+- **The server:** paired devices (`/admin/devices`, `/device/*`), a push on each new sale (never on imports), product display names (`/admin/products`), booked money per currency, Brontosaurus ingest (`POST /admin/ingest`), and a rate limit on the phone's routes: 60 requests a minute per address and per device, by Cloudflare's rate-limit binding on Workers and in memory when self-hosted. "See the demo" runs inside the app, on sample data, and talks to no server. Migration `0003_phone.sql`.
 - **The CLI:** `revtile phone` (pair, list, revoke, test) and `revtile products` (list, sync, name); `doctor` reports phones.
 - **Trilobite Mode:** build the phone app yourself (`docs/trilobite.md`).
+- **`revtile up`: the whole server side in one command.** It copies the Worker, makes both tokens (never shown to you or your agent), deploys, logs the CLI in, and writes your server's `REVTILE_URL` and `REVTILE_ENTITLEMENT_TOKEN`. With no Cloudflare account yet, it deploys to a temporary one and prints a link: open it within an hour and the account is yours. Store keys go in from their files (`--apple-key`, `--google-service-account`).
+- **Triceratops Mode is the same Worker, under workerd.** `revtile up --self-host` runs it on your machine with Cloudflare's open-source Workers runtime. The separate Bun server, its SQLite adapter, Docker files and `/dashboard/` page are gone; `revtile dashboard` serves the page. Behind your own proxy, `CLIENT_ADDRESS_HEADER` names the header that carries the visitor's address.
+- **The Worker sets itself up.** It migrates its own database on first start, the D1 binding names no database (wrangler creates `revtile-db`), and the six-hourly reconcile runs on a Durable Object alarm instead of a cron trigger. `bun run deploy` is just `wrangler deploy`.
+- **Your app's side:** `POST /accounts/token` gives each user the token their purchases carry, verification binds to your user (409 `belongs_to_another_account` otherwise), `access` counts test purchases while `paying` counts production only, and a Worker backend can call RevTile over a service binding with no token.
 
 ## 1.2.2, 2026-12-14
 

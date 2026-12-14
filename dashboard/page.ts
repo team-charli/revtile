@@ -1,8 +1,8 @@
 /**
  * The dashboard page as the Claude host would mount it: a full document on a black ground with
- * dash-runtime.js first, so the page's own scripts find `dash` when they run. Shared by
- * Triceratops Mode's server (server/src/dashboard.ts) and `revtile dashboard` (cli/), which hand
- * it the file contents they hold. No dependencies, no file system.
+ * dash-runtime.js first, so the page's own scripts find `dash` when they run. Used by
+ * `revtile dashboard` (cli/), which hands it the file contents it holds. No dependencies, no file
+ * system.
  */
 
 export interface PageFiles {

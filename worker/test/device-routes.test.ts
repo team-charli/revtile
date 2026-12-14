@@ -151,12 +151,17 @@ describe('device routes', () => {
     expect(statuses[60]).toBe(429)
   })
 
-  it('a client-sent address header is ignored on Cloudflare; only Triceratops sets and trusts it', async () => {
+  it('on Cloudflare only CF-Connecting-IP counts; self-hosted, only the header CLIENT_ADDRESS_HEADER names, its first address', async () => {
     const keys: string[] = []
-    const counting = (mode?: string): Env => ({ ...adminEnv, ...(mode ? { REVTILE_MODE: mode } : {}), DEVICE_LIMITER: { limit: async ({ key }) => { keys.push(key); return { success: true } } } })
-    await call('/device/status', { token: 'nope', env: counting(), headers: { 'x-revtile-client-address': '10.0.0.1' } })
-    await call('/device/status', { token: 'nope', env: counting('triceratops'), headers: { 'x-revtile-client-address': '10.0.0.1' } })
-    expect(keys).toEqual(['addr:unknown', 'addr:10.0.0.1'])
+    const counting = (extra: Partial<Env> = {}): Env => ({ ...adminEnv, ...extra, DEVICE_LIMITER: { limit: async ({ key }) => { keys.push(key); return { success: true } } } })
+    const sent = { 'X-Forwarded-For': '203.0.113.9, 10.0.0.2', 'CF-Connecting-IP': '198.51.100.7' }
+    // Cloudflare: its own header, never one the client sends.
+    await call('/device/status', { token: 'nope', env: counting(), headers: sent })
+    // Self-hosted behind a proxy that sets X-Forwarded-For: the first address in it.
+    await call('/device/status', { token: 'nope', env: counting({ REVTILE_MODE: 'triceratops', CLIENT_ADDRESS_HEADER: 'X-Forwarded-For' }), headers: sent })
+    // Self-hosted with no header named: no client header is trusted.
+    await call('/device/status', { token: 'nope', env: counting({ REVTILE_MODE: 'triceratops' }), headers: sent })
+    expect(keys).toEqual(['addr:198.51.100.7', 'addr:203.0.113.9', 'addr:unknown'])
   })
 
   it('there is no demo pairing route any more', async () => {

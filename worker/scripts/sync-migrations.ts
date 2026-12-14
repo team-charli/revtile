@@ -1,6 +1,6 @@
 /** Writes src/migrations.generated.ts from migrations/*.sql, so the Worker can apply its own
  *  migrations on first start (a temporary-account deploy cannot run `wrangler d1 migrations`).
- *  Run after adding a migration: `bun scripts/sync-migrations.ts`. A server test fails on drift. */
+ *  Run after adding a migration: `bun scripts/sync-migrations.ts`. A Worker test (self-migrate.test.ts) fails on drift. */
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 

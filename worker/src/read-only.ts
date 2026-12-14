@@ -1,7 +1,6 @@
 /** Why `sql` is not one read, or null when it is: a single SELECT or WITH … SELECT, no
  *  statement separator outside a string, no write keyword. The dashboard's dataset SQL
- *  passes through this before it runs, on D1 (the admin API) and on SQLite (the
- *  Triceratops server, which also turns PRAGMA query_only on). */
+ *  passes through this before it runs on D1, through the admin API. */
 export function readOnlyProblem(sql: string): string | null {
   const s = sql.trim()
   if (!/^(SELECT|WITH)\b/i.test(s)) return 'the query must start with SELECT or WITH'

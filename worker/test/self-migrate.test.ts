@@ -23,3 +23,13 @@ describe('the Worker migrates its own database on first start', () => {
     expect(applied).toBe(MIGRATIONS.length)
   })
 })
+
+describe('the migrations the Worker carries', () => {
+  // src/migrations.generated.ts is written by scripts/sync-migrations.ts; this fails when a migration
+  // was added or changed without running it.
+  const squash = (sql: readonly string[]) => sql.join(';').split('\n').filter((l) => !l.trim().startsWith('--')).join('\n').replace(/[\s;]+/g, '')
+  it('are the files in migrations/, statement for statement', () => {
+    expect(MIGRATIONS.map((m) => m.name)).toEqual(env.TEST_MIGRATIONS.map((m) => m.name))
+    for (const [i, m] of MIGRATIONS.entries()) expect(squash(m.statements)).toBe(squash(env.TEST_MIGRATIONS[i]!.queries))
+  })
+})

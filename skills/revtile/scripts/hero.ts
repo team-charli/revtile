@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /** `/revtile`: the hero in the terminal, read live from your D1.
- *  bun hero.ts (--worker-dir <path> [--database revtile] | --sqlite <file>) [--dashboard <url>] */
+ *  bun hero.ts --worker-dir <path> [--database DB] [--dashboard <url>] */
 import { need, parseArgs } from './lib/args'
 import { queryFor } from './d1'
 

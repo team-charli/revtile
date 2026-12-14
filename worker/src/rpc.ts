@@ -1,5 +1,5 @@
-/** The Worker-only service-binding entry point (RPC). Kept out of index.ts, which the Bun server
- *  (Triceratops) also imports and which must not depend on `cloudflare:workers`. */
+/** The service-binding entry point (RPC): another Worker on the account calls RevTile with no token.
+ *  Each method runs the same Hono route as the HTTP API (index.ts). */
 import { WorkerEntrypoint } from 'cloudflare:workers'
 import type { Env } from './env'
 import { createApp } from './index'

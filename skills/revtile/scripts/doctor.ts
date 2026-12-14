@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /** `/revtile doctor`: is every pipe alive? The Worker answers, and the last
  *  verified notification from each store, and how long ago.
- *  bun doctor.ts --worker-url <url> (--worker-dir <path> [--database revtile] | --sqlite <file>) */
+ *  bun doctor.ts --worker-url <url> --worker-dir <path> [--database DB] */
 import { need, parseArgs } from './lib/args'
 import { queryFor } from './d1'
 

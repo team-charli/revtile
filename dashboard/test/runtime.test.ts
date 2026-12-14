@@ -1,5 +1,5 @@
 /**
- * dash-runtime.js, the browser `dash` Triceratops Mode serves in place of the Claude Dashboard
+ * dash-runtime.js, the browser `dash` that `revtile dashboard` serves in place of the Claude Dashboard
  * type: loaders reshape answers, calcs recompute when their inputs or the params change,
  * drawings mount once and update, onData fires on data and on resize, a hidden part waits until
  * it is shown, a missing dataset reaches the page as missing; then the real RevTile page

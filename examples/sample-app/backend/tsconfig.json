@@ -20,8 +20,6 @@
     "isolatedModules": true
   },
   "include": [
-    "src/**/*",
-    "test/**/*",
-    "../../../server/src/worker-ambient.d.ts"
+    "src/**/*"
   ]
 }
