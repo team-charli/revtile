@@ -36,5 +36,12 @@ export const MIGRATIONS: readonly { name: string; statements: readonly string[] 
       "CREATE TABLE milestones (\n  name      TEXT PRIMARY KEY,\n  first_at  TEXT NOT NULL,\n  last_at   TEXT NOT NULL\n)",
       "ALTER TABLE devices ADD COLUMN last_delivered_at TEXT"
     ]
+  },
+  {
+    "name": "0006_owner_keys.sql",
+    "statements": [
+      "CREATE TABLE owner_keys (\n  name        TEXT PRIMARY KEY,\n  ciphertext  TEXT NOT NULL,\n  iv          TEXT NOT NULL,\n  updated_at  TEXT NOT NULL\n)",
+      "CREATE TABLE key_links (\n  token_hash  TEXT PRIMARY KEY,\n  kind        TEXT NOT NULL CHECK (kind IN ('google', 'apple', 'stripe')),\n  expires_at  TEXT NOT NULL,\n  used_at     TEXT\n)"
+    ]
   }
 ]

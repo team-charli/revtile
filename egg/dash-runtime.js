@@ -1,5 +1,5 @@
-/* dash-runtime.js: a small stand-in for the Claude Dashboard type's `dash` object, so the
-   RevTile page (revtile.js, unchanged) runs outside Claude. `revtile dashboard` serves it before
+/* dash-runtime.js: the egg's page runtime, the `dash` object revtile.js draws with (its API began
+   as the Claude Dashboard type's). `revtile egg` serves it before
    the page's scripts. Plain JS, no dependencies, no build step.
 
    What it does, in the type's own terms:

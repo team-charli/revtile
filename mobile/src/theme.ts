@@ -1,4 +1,4 @@
-/** The dashboard's 8-bit look: pure black, slime green, pixel borders, the dashboard's palette. */
+/** The egg's 8-bit look: pure black, slime green, pixel borders, the egg's palette. */
 import { Platform } from 'react-native'
 import { COLORS } from './art/sprites.generated'
 

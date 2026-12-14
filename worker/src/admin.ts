@@ -6,9 +6,9 @@
  * Every route needs `Authorization: Bearer <ADMIN_TOKEN>`, compared in constant
  * time; 401 otherwise. While ADMIN_TOKEN is unset every admin route answers 404.
  * JSON in and out. Lists carry both environments, each row with its
- * `environment`; counts follow the dashboard's rules (production only).
+ * `environment`; counts follow the egg's rules (production only).
  *
- *   GET  /admin/status                      the dashboard's `live` row + { version, mode }
+ *   GET  /admin/status                      the egg's `live` row + { version, mode, instance }
  *   GET  /admin/users/:userId               { entitlement, subscriptions, events } (events newest first)
  *   GET  /admin/subscriptions?store=&status=&environment=&limit=&cursor=
  *                                           { items, nextCursor }, newest updated_at first, limit ≤ 500
@@ -32,6 +32,7 @@ import { isStoreId, listProducts, setProductName, syncProducts } from './product
 import { createDevice, deleteDevice, getDevice, listDevices } from './devices'
 import { KEEPS_STATUS, parseIngest } from './ingest'
 import { readMilestones } from './milestones'
+import { createKeyLink, KEY_KINDS, type KeyKind } from './owner-keys'
 import { pairUrlFor, serverUrl } from './pairing'
 import { sendTest } from './push'
 import { recordChange } from './record'
@@ -242,7 +243,7 @@ async function runDataset(db: D1Database, sql: string): Promise<{ status: 'ok'; 
   }
 }
 
-/** The dashboard's live row for one environment (the live SQL counts production; sandbox swaps that one filter), plus version and mode. */
+/** The egg's live row for one environment (the live SQL counts production; sandbox swaps that one filter), plus version and mode. */
 export async function liveAnswer(env: Env, sql: string | undefined, environment: Environment): Promise<{ ok: true; body: Record<string, Cell> } | { ok: false; message: string }> {
   if (!sql) return { ok: false, message: 'the live dataset is missing' }
   const text = environment === 'production' ? sql : sql.replace("environment = 'production'", `environment = '${environment === 'sandbox' ? 'sandbox' : 'production'}'`)
@@ -424,11 +425,21 @@ export function adminRoutes(opts: AppOptions = {}): Hono<AdminEnv> {
     })
   })
 
+  /** A one-time link (15 minutes) to the page where the owner adds one store's key with their own
+   *  hands: `{ for: 'google' | 'apple' | 'stripe' }`. The agent gives the owner the URL. */
+  app.post('/key-links', async (c) => {
+    if (!c.env.REVTILE_KEY_SECRET) return c.json({ error: 'this RevTile has no REVTILE_KEY_SECRET yet: run `revtile up` to update it' }, 409)
+    const body = await jsonBody(c)
+    const kind = body.for
+    if (typeof kind !== 'string' || !(KEY_KINDS as readonly string[]).includes(kind)) throw new BadRequest(`for must be one of ${KEY_KINDS.join(', ')}`)
+    return c.json(await createKeyLink(c.env, serverUrl(c.env, c.req.url), kind as KeyKind, now()), 201)
+  })
+
   app.get('/datasets/:id', async (c) => {
     const id = c.req.param('id')
     const sql = Object.prototype.hasOwnProperty.call(datasets, id) ? datasets[id] : undefined
     if (sql === undefined) {
-      // The dashboard's PostHog datasets are the caller's to fetch; anything else does not exist.
+      // The egg's PostHog datasets are the caller's to fetch; anything else does not exist.
       const known = ['apple_proceeds', 'stripe_proceeds'].includes(id)
       return c.json({ status: 'missing', message: known ? `${id} is a PostHog dataset; RevTile does not hold it` : `There is no dataset ${id}` }, known ? 200 : 404)
     }

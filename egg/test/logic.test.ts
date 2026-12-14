@@ -1,17 +1,17 @@
 /**
- * RevTile's dashboard: the counting rules (revtile-logic.js, window.revtileLogic) on fixtures —
+ * RevTile's egg: the counting rules (revtile-logic.js, window.revtileLogic) on fixtures —
  * windows, rates and cuts, periods, the ledger rule for paying on a past day, new and left,
  * churn, trials, money at the sticker price and at the bank, recurring revenue, the weekly and
  * per-store figures, the subscribers list, sandbox and unattributed rows — then the loaders
- * (revtile.js) on the answers the connectors give, the page's structure, the datasets
- * template, the document builder, and one full drawing of the page in happy-dom.
+ * (revtile.js) on the answers its sources give, the page's structure, the datasets, and one
+ * full drawing of the page in happy-dom.
  */
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { Script, createContext, runInContext, runInNewContext } from 'node:vm'
 import { Window } from 'happy-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { assertRead, buildDocs, fileNameOf, parseArgs, readDatasetSql } from '../build-docs'
+import { readOnlyProblem } from '../../worker/src/read-only'
 
 type Win = { days: number; start: string; end: string; prevStart: string; prevEnd: string }
 type Row = Record<string, string | number | null>
@@ -500,7 +500,7 @@ describe('loaders', () => {
   it('every dataset has a loader', () => {
     expect([...page.loaders.keys()].sort()).toEqual(['apple_proceeds', 'events', 'live', 'stripe_proceeds', 'subscriptions'])
   })
-  it("D1 rows come out of every shape the Cloudflare connector may answer with", () => {
+  it("D1 rows come out of every shape an answer may take", () => {
     if (!d1) throw new Error('no D1 loader')
     const shapes: unknown[] = [
       ROWS,
@@ -554,7 +554,7 @@ describe('calcs', () => {
 
 const html = source('index.html')
 const js = source('revtile.js')
-const template: unknown = JSON.parse(source('datasets.template.json'))
+const template: unknown = JSON.parse(source('datasets.json'))
 function datasetsOf(t: unknown): Record<string, Record<string, unknown>> {
   if (typeof t !== 'object' || t === null || !('datasets' in t) || typeof t.datasets !== 'object' || t.datasets === null) throw new Error('no datasets')
   const out: Record<string, Record<string, unknown>> = {}
@@ -562,7 +562,7 @@ function datasetsOf(t: unknown): Record<string, Record<string, unknown>> {
   return out
 }
 const DATASETS = datasetsOf(template)
-const SQL = readDatasetSql()
+const SQL = (JSON.parse(source('../worker/src/datasets-sql.json')) as { datasets: Record<string, string> }).datasets
 
 describe('page structure', () => {
   const CALCS = [...page.calcs.keys()]
@@ -621,79 +621,38 @@ describe('page structure', () => {
     expect(css).toMatch(/\.rt-dino\.rt-chomping \.rt-snout-open \{ animation:/)
   })
   it('names nothing of the app it was ported from', () => {
-    for (const text of [html, js, source('revtile-logic.js'), source('revtile-art.js'), source('datasets.template.json'), source('../worker/src/datasets-sql.json')]) {
+    for (const text of [html, js, source('revtile-logic.js'), source('revtile-art.js'), source('datasets.json'), source('../worker/src/datasets-sql.json')]) {
       expect(text).not.toMatch(/charli|supabase|learner|replay|crawler|beta_|account_type|ekwgod|artifact\//i)
     }
   })
 })
 
-describe('the datasets template', () => {
-  it('holds the five datasets, D1 on Cloudflare and the money on PostHog', () => {
+describe('the datasets', () => {
+  it('holds the five datasets: RevTile\'s own from its admin API, the money from PostHog', () => {
     expect(Object.keys(DATASETS)).toEqual(['live', 'subscriptions', 'events', 'apple_proceeds', 'stripe_proceeds'])
-    for (const id of ['live', 'subscriptions', 'events']) expect(DATASETS[id]?.connector, id).toBe('Cloudflare')
-    for (const id of ['apple_proceeds', 'stripe_proceeds']) expect(DATASETS[id]?.connector, id).toBe('PostHog')
+    for (const id of ['live', 'subscriptions', 'events']) expect(DATASETS[id]?.source, id).toBe('revtile')
+    for (const id of ['apple_proceeds', 'stripe_proceeds']) expect(DATASETS[id]?.source, id).toBe('posthog')
+    expect(template).not.toHaveProperty('cloudflare')
+    expect(JSON.stringify(template)).not.toMatch(/connector/i)
   })
   it('every D1 query only reads, counts production only, and caps its lists at 5,000', () => {
     for (const id of ['live', 'subscriptions', 'events']) {
       const sql = String(SQL[id])
-      expect(() => assertRead(sql, id)).not.toThrow()
+      expect(readOnlyProblem(sql), id).toBeNull()
       expect(sql, id).toContain("environment = 'production'")
     }
     expect(String(SQL.subscriptions)).toMatch(/LIMIT 5000$/)
     expect(String(SQL.events)).toMatch(/LIMIT 5000$/)
   })
-  it('keeps the D1 SQL in one place: datasets-sql.json holds every D1 dataset and nothing else, the template none', () => {
+  it('keeps the D1 SQL in one place: datasets-sql.json holds every RevTile dataset and nothing else, datasets.json none', () => {
     expect(Object.keys(SQL).sort()).toEqual(['events', 'live', 'subscriptions'])
     for (const id of ['live', 'subscriptions', 'events']) expect(DATASETS[id], id).not.toHaveProperty('sql')
   })
   it('the read check refuses a write', () => {
-    expect(() => assertRead('DELETE FROM events', 'x')).toThrow('SELECT or WITH')
-    expect(() => assertRead('SELECT 1; DROP TABLE events', 'x')).toThrow('one statement')
-    expect(() => assertRead('WITH a AS (SELECT 1) INSERT INTO events SELECT * FROM a', 'x')).toThrow('only read')
-    expect(() => assertRead("SELECT 'DELETE' AS word", 'x')).not.toThrow()
-  })
-})
-
-describe('build-docs', () => {
-  const docs = buildDocs({ account: 'acct123', database: 'db-456', stripePrefix: 'stripe', applePrefix: '' })
-  const byPath = new Map(docs.map((d) => [d.path, d.data]))
-  it('writes every document the dashboard needs', () => {
-    expect(docs.map((d) => d.path)).toEqual([
-      'dash/meta', 'dash/params', 'datasets/live', 'datasets/subscriptions', 'datasets/events', 'datasets/apple_proceeds', 'datasets/stripe_proceeds',
-      'files/index.html', 'files/revtile-logic.js', 'files/revtile-art.js', 'files/revtile.js',
-    ])
-    expect(byPath.get('dash/meta')).toEqual({ title: 'RevTile' })
-    expect(byPath.get('dash/params')).toEqual({ window: 28 })
-    expect(fileNameOf('files/index.html')).toBe('files_index.html.json')
-  })
-  it('fills the ids, leaves no placeholder, and keeps each document under 64 KB', () => {
-    for (const d of docs) {
-      const body = JSON.stringify(d)
-      expect(Buffer.byteLength(body), d.path).toBeLessThan(64 * 1024)
-      if (!d.path.startsWith('files/')) expect(body, d.path).not.toContain('{{')
-    }
-  })
-  it('a D1 dataset is a live call of the Cloudflare connector’s execute, whose code parses as JavaScript', () => {
-    const live = JSON.parse(JSON.stringify(byPath.get('datasets/live'))) as { source: { kind: string; connector: string; tool: string; args: { account_id: string; code: string } }; langs: Record<string, string> }
-    expect(live.source).toMatchObject({ kind: 'call', connector: 'Cloudflare', tool: 'execute', args: { account_id: 'acct123' } })
-    expect(live.langs).toEqual({ code: 'javascript' })
-    expect(live.source.args.code).toContain("path: '/accounts/acct123/d1/database/db-456/query'")
-    expect(() => new Script('(' + live.source.args.code + ')')).not.toThrow()
-  })
-  it('a money dataset is a live call of PostHog’s exec on the prefixed tables', () => {
-    const stripe = JSON.stringify(byPath.get('datasets/stripe_proceeds'))
-    expect(stripe).toContain('"kind":"call"')
-    expect(stripe).toContain('stripestripe_charge')
-    expect(stripe).toContain('stripestripe_balancetransaction')
-    expect(JSON.stringify(byPath.get('datasets/apple_proceeds'))).toContain(' appstoreconnect_sales_reports')
-    const other = buildDocs({ account: 'a', database: 'b', stripePrefix: 'acme_', applePrefix: 'acme_' })
-    expect(JSON.stringify(other.find((d) => d.path === 'datasets/apple_proceeds'))).toContain('acme_appstoreconnect_sales_reports')
-  })
-  it('refuses missing or malformed arguments', () => {
-    expect(() => parseArgs(['--account', 'a', '--database', 'b', '--out', '/tmp/x'])).toThrow('usage')
-    expect(() => parseArgs(['--account', 'a b', '--database', 'b', '--stripe-prefix', 's', '--out', '/tmp/x'])).toThrow('account')
-    expect(() => parseArgs(['--account', 'a', '--database', 'b', '--stripe-prefix', 's;', '--out', '/tmp/x'])).toThrow('prefix')
-    expect(parseArgs(['--account', 'a', '--database', 'b', '--stripe-prefix', 'stripe', '--out', '/tmp/x'])).toEqual({ account: 'a', database: 'b', stripePrefix: 'stripe', applePrefix: '', out: '/tmp/x' })
+    expect(readOnlyProblem('DELETE FROM events')).toMatch('SELECT or WITH')
+    expect(readOnlyProblem('SELECT 1; DROP TABLE events')).toMatch('one statement')
+    expect(readOnlyProblem('WITH a AS (SELECT 1) INSERT INTO events SELECT * FROM a')).toMatch('only read')
+    expect(readOnlyProblem("SELECT 'DELETE' AS word")).toBeNull()
   })
 })
 

@@ -5,7 +5,7 @@
   "license": "MIT",
   "workspaces": [
     "worker",
-    "dashboard",
+    "egg",
     "cli",
     "examples/sample-app/backend"
   ],

@@ -59,7 +59,7 @@ describe('help and version', () => {
   it('help lists every command; help <command> explains one', async () => {
     const io = makeIo()
     expect(await run(['help'], io)).toBe(0)
-    for (const c of ['login', 'logout', 'status', 'who', 'subs', 'events', 'doctor', 'phone', 'products', 'import', 'export', 'dashboard']) expect(io.out()).toContain(c)
+    for (const c of ['login', 'logout', 'status', 'who', 'subs', 'events', 'doctor', 'phone', 'products', 'import', 'export', 'egg', 'up', 'down']) expect(io.out()).toContain(c)
     const one = makeIo()
     expect(await run(['help', 'events'], one)).toBe(0)
     expect(one.out()).toContain('--follow')

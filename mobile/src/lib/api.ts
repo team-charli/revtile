@@ -25,7 +25,7 @@ export interface Booked {
   sales?: number
 }
 
-/** /device/status: the dashboard's live row (numbers by name), plus these. */
+/** /device/status: the egg's live row (numbers by name), plus these. */
 export interface Status {
   [field: string]: unknown
   environment?: Environment

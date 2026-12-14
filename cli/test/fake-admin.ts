@@ -66,6 +66,8 @@ export function iso(ms: number): string {
   return new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z')
 }
 
+const isRecordLike = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null
+
 export function sampleState(now = Date.now()): FakeState {
   const sub = (i: number, over: Partial<FakeSub>): FakeSub => ({
     id: `sub_${i}`, userId: `user-${i}`, store: 'stripe', storeRef: `sub_ref_${i}`, productId: 'pro_monthly', status: 'active',
@@ -204,6 +206,10 @@ export function fakeAdmin(state: FakeState = sampleState(), token = TOKEN): Fake
         return json({ items, lastReceivedAt: last ? last.receivedAt : since })
       }
       if (req.method === 'GET' && p === '/pipes') return json(state.pipes)
+      if (req.method === 'POST' && p === '/key-links') {
+        const kind = isRecordLike(body) ? body.for : undefined
+        return kind === 'google' || kind === 'apple' || kind === 'stripe' ? json({ url: `${url.origin}/keys/link-for-${kind}`, expiresAt: '2026-12-14T18:00:00Z' }, 201) : json({ error: 'for must be one of google, apple, stripe' }, 400)
+      }
       if (req.method === 'GET' && p === '/setup') return state.setup === null ? json({ error: 'not found' }, 404) : json(state.setup)
       if (p.startsWith('/devices') || p.startsWith('/products')) {
         if (!state.phoneRoutes) return json({ error: 'not found' }, 404)

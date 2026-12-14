@@ -4,6 +4,7 @@ import { WorkerEntrypoint } from 'cloudflare:workers'
 import type { Env } from './env'
 import { createApp } from './index'
 import type { AppOptions } from './options'
+import { withOwnerKeys } from './owner-keys'
 
 let rpcOptions: AppOptions = {}
 /** Tests only: the trust anchors and clock the service-binding entry point uses. */
@@ -25,7 +26,7 @@ export class RevTile extends WorkerEntrypoint<Env> {
       method: init.method ?? 'GET',
       headers: { Authorization: `Bearer ${once}`, 'Content-Type': 'application/json' },
       ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
-    }, { ...this.env, ENTITLEMENT_TOKEN: once }, this.ctx)
+    }, { ...(await withOwnerKeys(this.env)), ENTITLEMENT_TOKEN: once }, this.ctx)
     return { status: res.status, body: await res.json() }
   }
 

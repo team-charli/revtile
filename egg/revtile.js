@@ -1,5 +1,5 @@
 /* RevTile: the page's loaders, calculations and drawings over window.revtileLogic. Runs inside
-   the Claude Dashboard type (dash.*). Every write to the page happens in a drawing; outside
+   dash-runtime.js (dash.*). Every write to the page happens in a drawing; outside
    them a script only listens and sets attributes (the one-writer rule). */
 (function () {
   'use strict';
@@ -9,11 +9,11 @@
   const PX = { green: 'var(--rt-green)', dark: 'var(--rt-green-dark)', teal: 'var(--rt-teal)', purple: 'var(--rt-purple)', orange: 'var(--rt-orange)', grey: 'var(--rt-grey)' };
   const STORE_COLOR = { stripe: PX.green, apple: PX.purple, google_play: PX.teal };
 
-  /* The Cloudflare connector's execute answers with whatever the code returned: here D1's
-     `result[0].results`, the row objects. It may come as text, as JSON inside a text block,
-     or still wrapped in the API's envelope; this takes the rows out and fails in D1's words. */
+  /* RevTile's own datasets come from its admin API (GET /admin/datasets/<id>, D1's rows). They
+     may come as rows, as JSON text, or wrapped in an envelope; this takes the rows out and fails
+     in D1's words. */
   const d1Loader = {
-    description: "The row objects D1 returned through the Cloudflare connector, taken out of any text or API wrapper; a D1 error fails the source in D1's words; 5,000 rows means the list was cut.",
+    description: "The row objects D1 returned, taken out of any text or API wrapper; a D1 error fails the source in D1's words; 5,000 rows means the list was cut.",
     fn: ({ answer }) => {
       const fail = (m) => { throw new Error(String(m).slice(0, 300)); };
       const errorOf = (o) => {
@@ -31,7 +31,7 @@
           const t = a.trim();
           const m = /<untrusted-data-([\w-]+)>\s*([\s\S]*?)\s*<\/untrusted-data-\1>/.exec(t);
           const body = (m ? m[2] : t).trim();
-          if (!body.startsWith('[') && !body.startsWith('{')) fail(body || 'Empty answer from the Cloudflare connector');
+          if (!body.startsWith('[') && !body.startsWith('{')) fail(body || 'Empty answer from RevTile');
           try { a = JSON.parse(body); } catch (e) { fail(body); }
           continue;
         }

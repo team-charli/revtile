@@ -103,7 +103,7 @@ describe('admin auth', () => {
 })
 
 describe('GET /admin/status', () => {
-  it("answers the dashboard's live row with production-only counts, the version and the mode", async () => {
+  it("answers the egg's live row with production-only counts, the version and the mode", async () => {
     await seed({ storeRef: 'sub_new', userId: 'user-1' }, { occurredAt: ago(2 * HOUR) })
     await seed({ store: 'apple', storeRef: 'tx_old', userId: null, periodEnd: isoUtc(Date.now() + 300 * DAY) }, { occurredAt: ago(3 * DAY), storeType: 'SUBSCRIBED' })
     await seed({ storeRef: 'sub_trial', userId: 'user-3', status: 'trialing', priceMicros: null, periodEnd: isoUtc(Date.now() + 3 * DAY) }, { type: 'trial_started', occurredAt: ago(HOUR) })

@@ -3671,11 +3671,11 @@ var require_parse = __commonJS({
         segments[segments.length] = parent;
       }
       var n = key.length;
-      var open = first;
+      var open2 = first;
       var collected = 0;
-      while (open >= 0 && collected < options.depth) {
+      while (open2 >= 0 && collected < options.depth) {
         var level = 1;
-        var i = open + 1;
+        var i = open2 + 1;
         var close = -1;
         while (i < n && close < 0) {
           var cu = key.charCodeAt(i);
@@ -3690,23 +3690,23 @@ var require_parse = __commonJS({
           i += 1;
         }
         if (close < 0) {
-          segments[segments.length] = "[" + key.slice(open) + "]";
+          segments[segments.length] = "[" + key.slice(open2) + "]";
           return segments;
         }
-        var seg = key.slice(open, close + 1);
+        var seg = key.slice(open2, close + 1);
         var content = seg.slice(1, -1);
         if (!options.plainObjects && has.call(Object.prototype, content) && !options.allowPrototypes) {
           return;
         }
         segments[segments.length] = seg;
         collected += 1;
-        open = key.indexOf("[", close + 1);
+        open2 = key.indexOf("[", close + 1);
       }
-      if (open >= 0) {
+      if (open2 >= 0) {
         if (options.strictDepth === true) {
           throw new RangeError("Input depth exceeded depth option of " + options.depth + " and strictDepth is true");
         }
-        segments[segments.length] = "[" + key.slice(open) + "]";
+        segments[segments.length] = "[" + key.slice(open2) + "]";
       }
       return segments;
     }, "splitKeyIntoSegments");
@@ -3905,31 +3905,31 @@ async function parseFormData(request, options) {
 }
 __name(parseFormData, "parseFormData");
 function convertFormDataToBodyData(formData, options) {
-  const form = /* @__PURE__ */ Object.create(null);
+  const form2 = /* @__PURE__ */ Object.create(null);
   const nestingState = { count: 0 };
   formData.forEach((value, key) => {
-    if (!(options.all || key.endsWith("[]"))) form[key] = value;
-    else handleParsingAllValues(form, key, value);
+    if (!(options.all || key.endsWith("[]"))) form2[key] = value;
+    else handleParsingAllValues(form2, key, value);
   });
-  if (options.dot) Object.entries(form).forEach(([key, value]) => {
+  if (options.dot) Object.entries(form2).forEach(([key, value]) => {
     if (key.includes(".")) {
-      handleParsingNestedValues(form, key, value, nestingState);
-      delete form[key];
+      handleParsingNestedValues(form2, key, value, nestingState);
+      delete form2[key];
     }
   });
-  return form;
+  return form2;
 }
 __name(convertFormDataToBodyData, "convertFormDataToBodyData");
-var handleParsingAllValues = /* @__PURE__ */ __name((form, key, value) => {
-  if (form[key] !== void 0) {
-    if (Array.isArray(form[key])) form[key].push(value);
-    else form[key] = [form[key], value];
-  } else if (!key.endsWith("[]")) form[key] = value;
-  else form[key] = [value];
+var handleParsingAllValues = /* @__PURE__ */ __name((form2, key, value) => {
+  if (form2[key] !== void 0) {
+    if (Array.isArray(form2[key])) form2[key].push(value);
+    else form2[key] = [form2[key], value];
+  } else if (!key.endsWith("[]")) form2[key] = value;
+  else form2[key] = [value];
 }, "handleParsingAllValues");
-var handleParsingNestedValues = /* @__PURE__ */ __name((form, key, value, state) => {
+var handleParsingNestedValues = /* @__PURE__ */ __name((form2, key, value, state) => {
   if (/(?:^|\.)(?:__proto__|constructor\.prototype)\./.test(key)) return;
-  let nestedForm = form;
+  let nestedForm = form2;
   const keys = key.split(".", 34);
   if (keys.length > 33) throwNestingLimitExceeded();
   keys.forEach((key2, index) => {
@@ -5788,7 +5788,7 @@ init_performance2();
 
 // src/datasets-sql.json
 var datasets_sql_default = {
-  $comment: "The SQL of the dashboard D1 datasets, the one copy: build-docs.ts puts it into the Cloudflare connector calls, and the Worker admin API (/admin/status, /admin/datasets/:id) runs it against D1. Every query only reads and counts production only.",
+  $comment: "The SQL of the egg's RevTile datasets, the one copy: the Worker's admin API (/admin/status, /admin/datasets/:id) runs it against D1, for the egg, the CLI and the phone. Every query only reads and counts production only.",
   datasets: {
     live: "WITH nw AS (SELECT strftime('%Y-%m-%dT%H:%M:%SZ', 'now') AS now, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-5 hours') AS h5, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-12 hours') AS h12, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-24 hours') AS h24, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-48 hours') AS h48, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-28 days') AS d28, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+7 days') AS d7, strftime('%Y-%m-%dT00:00:00Z', 'now') AS today), k AS (SELECT id, store, user_id, COALESCE('u:' || user_id, 's:' || id) AS who, status, auto_renew, max(COALESCE(period_end, ''), COALESCE(grace_until, '')) AS ends FROM subscriptions WHERE environment = 'production'), ev AS (SELECT e.subscription_id AS sid, e.type AS type, e.occurred_at AS occurred_at, k.store AS store, k.who AS who FROM events e JOIN k ON k.id = e.subscription_id), fp AS (SELECT who, store, occurred_at FROM (SELECT who, store, occurred_at, ROW_NUMBER() OVER (PARTITION BY who ORDER BY occurred_at, sid) AS rn FROM ev WHERE type IN ('started', 'converted')) WHERE rn = 1), pay AS (SELECT who, store, user_id, status, auto_renew FROM (SELECT k.who AS who, k.store AS store, k.user_id AS user_id, k.status AS status, k.auto_renew AS auto_renew, ROW_NUMBER() OVER (PARTITION BY k.who ORDER BY k.ends DESC) AS rn FROM k, nw WHERE k.status IN ('active', 'grace') AND k.ends > nw.now) WHERE rn = 1), gone AS (SELECT t.who AS who FROM ev t, nw WHERE t.type IN ('expired', 'refunded') AND t.occurred_at >= nw.d28 AND EXISTS (SELECT 1 FROM ev p WHERE p.sid = t.sid AND p.type IN ('started', 'converted', 'renewed', 'recovered') AND p.occurred_at <= t.occurred_at) UNION SELECT k.who FROM k, nw WHERE k.status IN ('active', 'grace') AND k.ends >= nw.d28 AND k.ends <= nw.now), tex AS (SELECT t.sid AS sid FROM ev t, nw WHERE t.type IN ('expired', 'refunded') AND t.occurred_at >= nw.d28 AND EXISTS (SELECT 1 FROM ev q WHERE q.sid = t.sid AND q.type = 'trial_started') AND NOT EXISTS (SELECT 1 FROM ev p WHERE p.sid = t.sid AND p.type IN ('started', 'converted', 'renewed', 'recovered') AND p.occurred_at <= t.occurred_at) UNION SELECT k.id FROM k, nw WHERE k.status = 'trialing' AND k.ends >= nw.d28 AND k.ends <= nw.now) SELECT nw.now AS now_utc, (SELECT count(*) FROM fp WHERE fp.occurred_at >= nw.h5) AS new_5h, (SELECT count(*) FROM fp WHERE fp.occurred_at >= nw.h5 AND fp.store = 'apple') AS new_5h_apple, (SELECT count(*) FROM fp WHERE fp.occurred_at >= nw.h5 AND fp.store = 'google_play') AS new_5h_play, (SELECT count(*) FROM fp WHERE fp.occurred_at >= nw.h5 AND fp.store = 'stripe') AS new_5h_stripe, (SELECT count(*) FROM fp WHERE fp.occurred_at >= nw.h12) AS new_12h, (SELECT count(*) FROM fp WHERE fp.occurred_at >= nw.h12 AND fp.store = 'apple') AS new_12h_apple, (SELECT count(*) FROM fp WHERE fp.occurred_at >= nw.h12 AND fp.store = 'google_play') AS new_12h_play, (SELECT count(*) FROM fp WHERE fp.occurred_at >= nw.h12 AND fp.store = 'stripe') AS new_12h_stripe, (SELECT count(*) FROM fp WHERE fp.occurred_at >= nw.h24) AS new_24h, (SELECT count(*) FROM fp WHERE fp.occurred_at >= nw.h24 AND fp.store = 'apple') AS new_24h_apple, (SELECT count(*) FROM fp WHERE fp.occurred_at >= nw.h24 AND fp.store = 'google_play') AS new_24h_play, (SELECT count(*) FROM fp WHERE fp.occurred_at >= nw.h24 AND fp.store = 'stripe') AS new_24h_stripe, (SELECT count(*) FROM fp WHERE fp.occurred_at >= nw.h48 AND fp.occurred_at < nw.h24) AS new_prev_24h, (SELECT count(*) FROM fp WHERE fp.occurred_at >= nw.h48 AND fp.occurred_at < nw.h24 AND fp.store = 'apple') AS new_prev_24h_apple, (SELECT count(*) FROM fp WHERE fp.occurred_at >= nw.h48 AND fp.occurred_at < nw.h24 AND fp.store = 'google_play') AS new_prev_24h_play, (SELECT count(*) FROM fp WHERE fp.occurred_at >= nw.h48 AND fp.occurred_at < nw.h24 AND fp.store = 'stripe') AS new_prev_24h_stripe, (SELECT count(*) FROM pay) AS paying, (SELECT count(*) FROM pay WHERE pay.store = 'apple') AS paying_apple, (SELECT count(*) FROM pay WHERE pay.store = 'google_play') AS paying_play, (SELECT count(*) FROM pay WHERE pay.store = 'stripe') AS paying_stripe, (SELECT count(*) FROM pay WHERE pay.user_id IS NULL) AS unattributed, (SELECT count(*) FROM pay WHERE pay.auto_renew = 0) AS wont_renew, (SELECT count(*) FROM pay WHERE pay.status = 'grace') AS grace, (SELECT count(DISTINCT k.who) FROM k WHERE k.status = 'past_due' AND k.who NOT IN (SELECT who FROM pay)) AS past_due, (SELECT count(*) FROM fp WHERE fp.occurred_at >= nw.d28) AS new_28d, (SELECT count(*) FROM gone WHERE gone.who NOT IN (SELECT who FROM pay)) AS ended_28d, (SELECT count(*) FROM k WHERE k.status = 'trialing' AND k.ends > nw.now) AS trials_active, (SELECT count(*) FROM ev WHERE ev.type = 'trial_started' AND ev.occurred_at >= nw.today) AS trials_started_today, (SELECT count(*) FROM k WHERE k.status = 'trialing' AND k.ends > nw.now AND k.ends <= nw.d7) AS trials_end_7d, (SELECT count(*) FROM k WHERE k.status = 'trialing' AND k.ends > nw.now AND k.auto_renew = 0) AS trials_wont_renew, (SELECT count(*) FROM ev WHERE ev.type = 'converted' AND ev.occurred_at >= nw.d28) AS trials_converted_28d, (SELECT count(*) FROM ev WHERE ev.type = 'converted' AND ev.occurred_at >= nw.d28) + (SELECT count(*) FROM tex) AS trials_ended_28d FROM nw",
     subscriptions: "SELECT id, user_id, store, product_id, status, period_start, period_end, grace_until, auto_renew, price_micros, currency, environment, created_at, updated_at FROM subscriptions WHERE environment = 'production' AND (updated_at >= strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-181 days') OR max(COALESCE(period_end, ''), COALESCE(grace_until, '')) >= strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-181 days')) ORDER BY updated_at DESC LIMIT 5000",
@@ -6261,8 +6261,8 @@ function base64url(input) {
 }
 __name(base64url, "base64url");
 function base64urlDecode(input) {
-  const b64 = input.replace(/-/g, "+").replace(/_/g, "/");
-  const binary = atob(b64 + "=".repeat((4 - b64.length % 4) % 4));
+  const b642 = input.replace(/-/g, "+").replace(/_/g, "/");
+  const binary = atob(b642 + "=".repeat((4 - b642.length % 4) % 4));
   return Uint8Array.from(binary, (c) => c.charCodeAt(0));
 }
 __name(base64urlDecode, "base64urlDecode");
@@ -7643,12 +7643,12 @@ var V2ListIterator = class {
   }
   constructor(firstPagePromise, requestArgs, spec, stripeResource) {
     this.currentPageIterator = (async () => {
-      const page = await firstPagePromise;
-      return page.data[Symbol.iterator]();
+      const page2 = await firstPagePromise;
+      return page2.data[Symbol.iterator]();
     })();
     this.nextPageUrl = (async () => {
-      const page = await firstPagePromise;
-      return page.next_page_url || null;
+      const page2 = await firstPagePromise;
+      return page2.next_page_url || null;
     })();
     this.requestArgs = requestArgs;
     this.spec = spec;
@@ -7659,9 +7659,9 @@ var V2ListIterator = class {
     if (!nextPageUrl)
       return null;
     this.spec.fullPath = nextPageUrl;
-    const page = await this.stripeResource._makeRequest([], this.spec, {});
-    this.nextPageUrl = Promise.resolve(page.next_page_url);
-    this.currentPageIterator = Promise.resolve(page.data[Symbol.iterator]());
+    const page2 = await this.stripeResource._makeRequest([], this.spec, {});
+    this.nextPageUrl = Promise.resolve(page2.next_page_url);
+    this.currentPageIterator = Promise.resolve(page2.data[Symbol.iterator]());
     return this.currentPageIterator;
   }
   async next() {
@@ -11598,7 +11598,7 @@ async function listPlayTitles(env, fetcher = fetch) {
   const token = await googleAccessToken(env.GOOGLE_SERVICE_ACCOUNT_JSON, ANDROID_PUBLISHER_SCOPE, fetcher);
   const base = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${encodeURIComponent(env.GOOGLE_PLAY_PACKAGE_NAME)}/subscriptions`;
   let pageToken = null;
-  for (let page = 0; page < 20; page++) {
+  for (let page2 = 0; page2 < 20; page2++) {
     const url = pageToken ? `${base}?pageToken=${encodeURIComponent(pageToken)}` : base;
     const res = await fetcher(url, { headers: { Authorization: `Bearer ${token}` } });
     if (!res.ok) throw new Error(`Play subscriptions.list answered ${res.status}`);
@@ -11772,8 +11772,8 @@ var OID_P256 = "1.2.840.10045.3.1.7";
 var OID_P384 = "1.3.132.0.34";
 var OID_ECDSA_SHA256 = "1.2.840.10045.4.3.2";
 var OID_ECDSA_SHA384 = "1.2.840.10045.4.3.3";
-function base64ToBytes(b64) {
-  const binary = atob(b64);
+function base64ToBytes(b642) {
+  const binary = atob(b642);
   return Uint8Array.from(binary, (c) => c.charCodeAt(0));
 }
 __name(base64ToBytes, "base64ToBytes");
@@ -12569,6 +12569,195 @@ async function parseIngest(body) {
 __name(parseIngest, "parseIngest");
 var KEEPS_STATUS = /* @__PURE__ */ new Set(["canceled", "uncanceled"]);
 
+// src/owner-keys.ts
+init_performance2();
+var KEY_KINDS = ["google", "apple", "stripe"];
+var NAMES = ["GOOGLE_SERVICE_ACCOUNT_JSON", "APPLE_PRIVATE_KEY", "APPLE_KEY_ID", "APPLE_ISSUER_ID", "STRIPE_SECRET_KEY"];
+var LINK_MS = 15 * 6e4;
+var CACHE_MS = 6e4;
+var MAX_BYTES = 64 * 1024;
+var hex = /* @__PURE__ */ __name((bytes) => [...bytes].map((b) => b.toString(16).padStart(2, "0")).join(""), "hex");
+var unhex = /* @__PURE__ */ __name((s) => Uint8Array.from(s.match(/../g) ?? [], (h) => parseInt(h, 16)), "unhex");
+var b64 = /* @__PURE__ */ __name((bytes) => btoa(String.fromCharCode(...bytes)), "b64");
+var unb64 = /* @__PURE__ */ __name((s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)), "unb64");
+async function aesKey(secret) {
+  const raw2 = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`revtile-owner-keys:${secret}`));
+  return crypto.subtle.importKey("raw", raw2, "AES-GCM", false, ["encrypt", "decrypt"]);
+}
+__name(aesKey, "aesKey");
+async function seal(secret, name, value) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const out = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: new TextEncoder().encode(name) }, await aesKey(secret), new TextEncoder().encode(value));
+  return { ciphertext: b64(new Uint8Array(out)), iv: hex(iv) };
+}
+__name(seal, "seal");
+async function open(secret, name, ciphertext, iv) {
+  const out = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unhex(iv), additionalData: new TextEncoder().encode(name) }, await aesKey(secret), unb64(ciphertext));
+  return new TextDecoder().decode(out);
+}
+__name(open, "open");
+async function sha2562(s) {
+  return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))));
+}
+__name(sha2562, "sha256");
+var cache = null;
+function forgetOwnerKeys() {
+  cache = null;
+}
+__name(forgetOwnerKeys, "forgetOwnerKeys");
+async function storedKeys(env) {
+  if (cache && Date.now() - cache.at < CACHE_MS) return cache.values;
+  const values = {};
+  const secret = env.REVTILE_KEY_SECRET;
+  if (secret) {
+    const { results } = await env.DB.prepare("SELECT name, ciphertext, iv FROM owner_keys").all();
+    for (const r of results) {
+      if (!NAMES.includes(r.name)) continue;
+      try {
+        values[r.name] = await open(secret, r.name, r.ciphertext, r.iv);
+      } catch {
+        console.warn(`revtile: the stored ${r.name} could not be read with this REVTILE_KEY_SECRET; add it again`);
+      }
+    }
+  }
+  cache = { at: Date.now(), values };
+  return values;
+}
+__name(storedKeys, "storedKeys");
+async function withOwnerKeys(env) {
+  let stored;
+  try {
+    stored = await storedKeys(env);
+  } catch {
+    return env;
+  }
+  const out = { ...env };
+  for (const name of NAMES) if (!out[name] && stored[name]) out[name] = stored[name];
+  return out;
+}
+__name(withOwnerKeys, "withOwnerKeys");
+async function createKeyLink(env, base, kind, nowMs) {
+  const token = b64(crypto.getRandomValues(new Uint8Array(32))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const expiresAt = isoUtc(nowMs + LINK_MS);
+  await env.DB.prepare("INSERT INTO key_links (token_hash, kind, expires_at) VALUES (?, ?, ?)").bind(await sha2562(token), kind, expiresAt).run();
+  return { url: `${base}/keys/${token}`, expiresAt };
+}
+__name(createKeyLink, "createKeyLink");
+async function linkFor(env, token, nowMs) {
+  if (!/^[A-Za-z0-9_-]{30,64}$/.test(token)) return null;
+  const hash = await sha2562(token);
+  const row = await env.DB.prepare("SELECT kind, expires_at, used_at FROM key_links WHERE token_hash = ?").bind(hash).first();
+  if (!row) return null;
+  if (row.used_at || row.expires_at <= isoUtc(nowMs)) return { gone: true };
+  return { hash, kind: row.kind };
+}
+__name(linkFor, "linkFor");
+var Refused = class extends Error {
+  static {
+    __name(this, "Refused");
+  }
+};
+async function fileText(form2) {
+  const f = form2.get("file");
+  if (!f || typeof f === "string") throw new Refused("Choose the file first.");
+  if (f.size > MAX_BYTES) throw new Refused("That file is too big to be the right one.");
+  return (await f.text()).trim();
+}
+__name(fileText, "fileText");
+async function valuesFrom(kind, form2) {
+  if (kind === "google") {
+    let o;
+    try {
+      o = JSON.parse(await fileText(form2));
+    } catch (e) {
+      if (e instanceof Refused) throw e;
+      throw new Refused("That file is not the one Google gave you (it is not JSON).");
+    }
+    const sa = typeof o === "object" && o !== null ? o : {};
+    if (sa.type !== "service_account" || typeof sa.client_email !== "string" || typeof sa.private_key !== "string") {
+      throw new Refused("That file is not a service account key. In Google Cloud, open the service account, then Keys \u2192 Add key \u2192 JSON, and choose the file it downloads.");
+    }
+    return { GOOGLE_SERVICE_ACCOUNT_JSON: JSON.stringify(o) };
+  }
+  if (kind === "apple") {
+    const f = form2.get("file");
+    const pem = await fileText(form2);
+    if (!/-----BEGIN PRIVATE KEY-----[\s\S]+-----END PRIVATE KEY-----/.test(pem)) throw new Refused("That file is not an App Store key. It is the AuthKey_\u2026.p8 file App Store Connect gave you.");
+    const fromName = typeof f !== "string" && f ? /AuthKey_([A-Z0-9]{8,12})\.p8$/i.exec(f.name)?.[1] : void 0;
+    const keyId = (String(form2.get("keyId") ?? "").trim() || fromName || "").toUpperCase();
+    if (!/^[A-Z0-9]{8,12}$/.test(keyId)) throw new Refused("Type the key ID App Store Connect shows next to this key.");
+    const issuer = String(form2.get("issuer") ?? "").trim().toLowerCase();
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(issuer)) throw new Refused("Type the issuer ID shown at the top of App Store Connect \u2192 Users and Access \u2192 Integrations.");
+    return { APPLE_PRIVATE_KEY: `${pem}
+`, APPLE_KEY_ID: keyId, APPLE_ISSUER_ID: issuer };
+  }
+  const key = String(form2.get("key") ?? "").trim();
+  if (!/^(sk|rk)_(live|test)_[A-Za-z0-9]{6,}$/.test(key)) throw new Refused("That is not a Stripe secret or restricted key (it starts with sk_ or rk_).");
+  return { STRIPE_SECRET_KEY: key };
+}
+__name(valuesFrom, "valuesFrom");
+var STORE = { google: "Google Play", apple: "App Store", stripe: "Stripe" };
+function page(title, body, status = 200) {
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${title}</title>
+<style>body{margin:0;background:#000;color:#e8ffe8;font:16px/1.5 ui-monospace,Menlo,monospace;padding:28px 20px}main{max-width:480px;margin:0 auto}h1{color:#2bff3c;font-size:22px}label{display:block;margin:18px 0 6px}input{width:100%;box-sizing:border-box;padding:12px;background:#0b1a0b;color:#e8ffe8;border:2px solid #2bff3c;font:inherit}button{margin-top:22px;width:100%;padding:14px;background:#2bff3c;color:#000;border:0;font:inherit;font-weight:700}p.note{color:#9fbf9f;font-size:14px}p.err{color:#ff8a1f}</style></head>
+<body><main>${body}</main></body></html>`;
+  return new Response(html, { status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'" } });
+}
+__name(page, "page");
+function form(kind, error) {
+  const err = error ? `<p class="err">${error.replace(/</g, "&lt;")}</p>` : "";
+  const note = '<p class="note">It goes straight to your RevTile, and only once: this page stops working after it.</p>';
+  if (kind === "stripe") {
+    return page("Add Stripe to RevTile", `<h1>\u{1F996} Add Stripe</h1><p>Paste your Stripe key (Developers \u2192 API keys; a restricted key that can read is enough).</p>${err}
+<form method="post"><label for="key">Stripe key</label><input id="key" name="key" type="password" autocomplete="off" required><button>Add Stripe</button></form>${note}`, error ? 400 : 200);
+  }
+  if (kind === "apple") {
+    return page("Add the App Store to RevTile", `<h1>\u{1F996} Add the App Store</h1><p>Choose the AuthKey_\u2026.p8 file App Store Connect gave you.</p>${err}
+<form method="post" enctype="multipart/form-data"><label for="file">Key file</label><input id="file" name="file" type="file" accept=".p8" required>
+<label for="issuer">Issuer ID (top of Users and Access \u2192 Integrations)</label><input id="issuer" name="issuer" autocomplete="off" required>
+<label for="keyId">Key ID (if the file was renamed)</label><input id="keyId" name="keyId" autocomplete="off"><button>Add the App Store</button></form>${note}`, error ? 400 : 200);
+  }
+  return page("Add Google Play to RevTile", `<h1>\u{1F996} Add Google Play</h1><p>Choose the file Google gave you for RevTile (it ends in .json).</p>${err}
+<form method="post" enctype="multipart/form-data"><label for="file">Key file</label><input id="file" name="file" type="file" accept=".json,application/json" required><button>Add Google Play</button></form>${note}`, error ? 400 : 200);
+}
+__name(form, "form");
+var gone = /* @__PURE__ */ __name(() => page("This link has been used", "<h1>This link has been used</h1><p>It worked once, or it is more than 15 minutes old. Ask for a new one.</p>", 410), "gone");
+function ownerKeyRoutes(opts = {}) {
+  const app2 = new Hono3();
+  const now = opts.now ?? Date.now;
+  app2.get("/:token", async (c) => {
+    const l = await linkFor(c.env, c.req.param("token"), now());
+    if (!l) return page("Not found", "<h1>Not found</h1>", 404);
+    if ("gone" in l) return gone();
+    return form(l.kind);
+  });
+  app2.post("/:token", async (c) => {
+    const l = await linkFor(c.env, c.req.param("token"), now());
+    if (!l) return page("Not found", "<h1>Not found</h1>", 404);
+    if ("gone" in l) return gone();
+    const secret = c.env.REVTILE_KEY_SECRET;
+    if (!secret) return page("Not ready", "<h1>Not ready</h1><p>This RevTile needs an update first.</p>", 409);
+    let values;
+    try {
+      values = await valuesFrom(l.kind, await c.req.formData());
+    } catch (err) {
+      if (err instanceof Refused) return form(l.kind, err.message);
+      return form(l.kind, "That did not arrive. Try again.");
+    }
+    const spent = await c.env.DB.prepare("UPDATE key_links SET used_at = ? WHERE token_hash = ? AND used_at IS NULL").bind(isoUtc(now()), l.hash).run();
+    if (!spent.meta.changes) return gone();
+    const at = isoUtc(now());
+    for (const [name, value] of Object.entries(values)) {
+      const sealed = await seal(secret, name, value);
+      await c.env.DB.prepare("INSERT INTO owner_keys (name, ciphertext, iv, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(name) DO UPDATE SET ciphertext = excluded.ciphertext, iv = excluded.iv, updated_at = excluded.updated_at").bind(name, sealed.ciphertext, sealed.iv, at).run();
+    }
+    forgetOwnerKeys();
+    return page(`${STORE[l.kind]} added`, `<h1>\u{1F996} ${STORE[l.kind]} added</h1><p>Your RevTile has it. You can close this page.</p>`);
+  });
+  return app2;
+}
+__name(ownerKeyRoutes, "ownerKeyRoutes");
+
 // src/pairing.ts
 init_performance2();
 function serverUrl(env, requestUrl) {
@@ -12848,8 +13037,8 @@ function base64url3(text2) {
 }
 __name(base64url3, "base64url");
 function fromBase64url(text2) {
-  const b64 = text2.replace(/-/g, "+").replace(/_/g, "/");
-  return atob(b64 + "=".repeat((4 - b64.length % 4) % 4));
+  const b642 = text2.replace(/-/g, "+").replace(/_/g, "/");
+  return atob(b642 + "=".repeat((4 - b642.length % 4) % 4));
 }
 __name(fromBase64url, "fromBase64url");
 function encodeCursor(updatedAt, id) {
@@ -13000,10 +13189,10 @@ function adminRoutes(opts = {}) {
     }
     const sql = `SELECT * FROM subscriptions ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY updated_at DESC, id DESC LIMIT ?`;
     const { results } = await c.env.DB.prepare(sql).bind(...binds, limit + 1).all();
-    const page = results.slice(0, limit);
-    const last = page.at(-1);
+    const page2 = results.slice(0, limit);
+    const last = page2.at(-1);
     return c.json({
-      items: page.map(subscriptionOf),
+      items: page2.map(subscriptionOf),
       nextCursor: results.length > limit && last ? encodeCursor(last.updated_at, last.id) : null
     });
   });
@@ -13081,6 +13270,13 @@ function adminRoutes(opts = {}) {
       phone: { paired: phones?.paired ?? 0, lastPushAt: phones?.last_push_at ?? null, lastPushError: phones?.last_push_error ?? null, lastDeliveredAt: phones?.last_delivered_at ?? null }
     });
   });
+  app2.post("/key-links", async (c) => {
+    if (!c.env.REVTILE_KEY_SECRET) return c.json({ error: "this RevTile has no REVTILE_KEY_SECRET yet: run `revtile up` to update it" }, 409);
+    const body = await jsonBody(c);
+    const kind = body.for;
+    if (typeof kind !== "string" || !KEY_KINDS.includes(kind)) throw new BadRequest(`for must be one of ${KEY_KINDS.join(", ")}`);
+    return c.json(await createKeyLink(c.env, serverUrl(c.env, c.req.url), kind, now()), 201);
+  });
   app2.get("/datasets/:id", async (c) => {
     const id = c.req.param("id");
     const sql = Object.prototype.hasOwnProperty.call(datasets, id) ? datasets[id] : void 0;
@@ -13095,13 +13291,13 @@ function adminRoutes(opts = {}) {
     const body = await jsonBody(c);
     const cursor = typeof body.cursor === "string" && body.cursor !== "" ? body.cursor : void 0;
     if (!c.env.STRIPE_SECRET_KEY) return c.json({ error: "Stripe is not configured: set STRIPE_SECRET_KEY" }, 400);
-    let page;
+    let page2;
     try {
-      page = await stripeClient(c.env, opts.fetcher).subscriptions.list({ status: "all", limit: STRIPE_PAGE, ...cursor ? { starting_after: cursor } : {} });
+      page2 = await stripeClient(c.env, opts.fetcher).subscriptions.list({ status: "all", limit: STRIPE_PAGE, ...cursor ? { starting_after: cursor } : {} });
     } catch (err) {
       return c.json({ error: `Stripe answered: ${errorText2(err)}` }, 502);
     }
-    const subs = page.data;
+    const subs = page2.data;
     const known = await alreadyStarted(c.env.DB, subs.map((s) => s.id));
     let imported = 0;
     let skipped = 0;
@@ -13129,7 +13325,7 @@ function adminRoutes(opts = {}) {
     } catch (err) {
       return c.json({ error: `Stripe import failed after ${imported} imported: ${errorText2(err)}` }, 502);
     }
-    return c.json({ imported, skipped, nextCursor: page.has_more ? subs.at(-1)?.id ?? null : null });
+    return c.json({ imported, skipped, nextCursor: page2.has_more ? subs.at(-1)?.id ?? null : null });
   });
   app2.post("/ingest", async (c) => {
     const parsed = await parseIngest(await jsonBody(c));
@@ -13330,16 +13526,16 @@ function deviceRoutes(opts = {}) {
     const where = cursor ? "WHERE (e.received_at < ? OR (e.received_at = ? AND e.id < ?))" : "";
     const stmt = c.env.DB.prepare(`${EVENT_SELECT} ${where} ORDER BY e.received_at DESC, e.id DESC LIMIT ?`);
     const { results } = await (cursor ? stmt.bind(cursor.at, cursor.at, cursor.id, limit + 1) : stmt.bind(limit + 1)).all();
-    const page = results.slice(0, limit);
-    const last = page.at(-1);
+    const page2 = results.slice(0, limit);
+    const last = page2.at(-1);
     const names = /* @__PURE__ */ new Map();
-    for (const r of page) {
+    for (const r of page2) {
       const key = `${r.store}\0${r.product_id}`;
       if (names.has(key)) continue;
       const row = await c.env.DB.prepare("SELECT display_name FROM products WHERE store = ? AND product_id = ?").bind(r.store, r.product_id).first();
       names.set(key, row?.display_name ?? "");
     }
-    const items = page.map((r) => ({ ...eventOf(r), productName: names.get(`${r.store}\0${r.product_id}`) || null }));
+    const items = page2.map((r) => ({ ...eventOf(r), productName: names.get(`${r.store}\0${r.product_id}`) || null }));
     return c.json({ items, nextBefore: results.length > limit && last ? `${last.received_at}|${last.id}` : null });
   });
   app2.get("/users/:userId", async (c) => c.json(await userAnswer(c.env, c.req.param("userId"), now())));
@@ -13393,10 +13589,10 @@ var PLAY_NOTIFICATION = {
   PRICE_STEP_UP_CONSENT_UPDATED: 22
 };
 var PLAY_VOIDED = "VOIDED";
-var NAMES = new Map(Object.entries(PLAY_NOTIFICATION).map(([name, n]) => [n, name]));
+var NAMES2 = new Map(Object.entries(PLAY_NOTIFICATION).map(([name, n]) => [n, name]));
 function playStoreType(kind) {
   if (kind === PLAY_VOIDED) return "VOIDED_PURCHASE";
-  return `SUBSCRIPTION_${NAMES.get(kind) ?? `NOTIFICATION_${kind}`}`;
+  return `SUBSCRIPTION_${NAMES2.get(kind) ?? `NOTIFICATION_${kind}`}`;
 }
 __name(playStoreType, "playStoreType");
 function isMappedPlayType(kind) {
@@ -14054,6 +14250,7 @@ function createApp(opts = {}) {
     return c.json({ userId, appAccountToken: accountToken, obfuscatedAccountId: accountToken });
   });
   app2.route("/admin", adminRoutes(opts));
+  app2.route("/keys", ownerKeyRoutes(opts));
   app2.route("/device", deviceRoutes(opts));
   app2.route("/apple", appleRoutes(opts));
   app2.route("/google", googleRoutes(opts));
@@ -14222,6 +14419,13 @@ var MIGRATIONS = [
       "CREATE TABLE milestones (\n  name      TEXT PRIMARY KEY,\n  first_at  TEXT NOT NULL,\n  last_at   TEXT NOT NULL\n)",
       "ALTER TABLE devices ADD COLUMN last_delivered_at TEXT"
     ]
+  },
+  {
+    "name": "0006_owner_keys.sql",
+    "statements": [
+      "CREATE TABLE owner_keys (\n  name        TEXT PRIMARY KEY,\n  ciphertext  TEXT NOT NULL,\n  iv          TEXT NOT NULL,\n  updated_at  TEXT NOT NULL\n)",
+      "CREATE TABLE key_links (\n  token_hash  TEXT PRIMARY KEY,\n  kind        TEXT NOT NULL CHECK (kind IN ('google', 'apple', 'stripe')),\n  expires_at  TEXT NOT NULL,\n  used_at     TEXT\n)"
+    ]
   }
 ];
 
@@ -14266,7 +14470,8 @@ var Reconciler = class extends DurableObject {
     await this.ctx.storage.setAlarm(Date.now() + RECONCILE_EVERY_MS);
     try {
       await migratedOnce(this.env.DB);
-      const result = await reconcile(this.env, d1Store(this.env.DB));
+      const env = await withOwnerKeys(this.env);
+      const result = await reconcile(env, d1Store(env.DB));
       console.log(JSON.stringify({ revtile: "reconcile", ...result }));
     } catch (err) {
       console.error("revtile: the reconcile failed; the next run is in six hours", err);
@@ -14288,7 +14493,7 @@ var RevTile = class extends WorkerEntrypoint {
       method: init.method ?? "GET",
       headers: { Authorization: `Bearer ${once}`, "Content-Type": "application/json" },
       ...init.body !== void 0 ? { body: JSON.stringify(init.body) } : {}
-    }, { ...this.env, ENTITLEMENT_TOKEN: once }, this.ctx);
+    }, { ...await withOwnerKeys(this.env), ENTITLEMENT_TOKEN: once }, this.ctx);
     return { status: res.status, body: await res.json() };
   }
   /** The user's account token, for the app's purchases (Apple appAccountToken, Play obfuscatedAccountId). */
@@ -14316,8 +14521,9 @@ var RevTile = class extends WorkerEntrypoint {
 // src/entry.ts
 var armed = false;
 var entry_default = {
-  async fetch(request, env, ctx) {
-    await migratedOnce(env.DB);
+  async fetch(request, raw2, ctx) {
+    await migratedOnce(raw2.DB);
+    const env = await withOwnerKeys(raw2);
     if (!armed) {
       armed = true;
       ctx.waitUntil(ctx.exports.Reconciler.getByName(RECONCILER_NAME).arm().catch((err) => {

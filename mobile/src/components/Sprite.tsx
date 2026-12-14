@@ -1,4 +1,4 @@
-/** One sprite from the dashboard's table, drawn as SVG rects (one per horizontal colour run). */
+/** One sprite from the egg's table, drawn as SVG rects (one per horizontal colour run). */
 import { memo, useMemo } from 'react'
 import Svg, { G, Rect } from 'react-native-svg'
 import { COLORS, SPRITES, type Sprite as SpriteDef } from '../art/sprites.generated'

@@ -5,6 +5,7 @@
 import handler from './index'
 import type { Env } from './env'
 import { RECONCILER_NAME } from './reconciler'
+import { withOwnerKeys } from './owner-keys'
 import { migratedOnce } from './self-migrate'
 
 export { RevTile } from './rpc'
@@ -13,8 +14,10 @@ export { Reconciler } from './reconciler'
 let armed = false
 
 export default {
-  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    await migratedOnce(env.DB)
+  async fetch(request: Request, raw: Env, ctx: ExecutionContext): Promise<Response> {
+    await migratedOnce(raw.DB)
+    // Store keys the owner added from RevTile's own page read like Worker secrets.
+    const env = await withOwnerKeys(raw)
     if (!armed) {
       armed = true
       ctx.waitUntil(ctx.exports.Reconciler.getByName(RECONCILER_NAME).arm().catch((err: unknown) => {

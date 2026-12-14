@@ -31,7 +31,7 @@ export function isPaying(sub: Subscription, nowMs: number, renewalLag: number = 
 }
 
 /** Access: the paying rule without the production test. A sandbox (test) purchase unlocks the app,
- *  so TestFlight, Play testing and App Review work, while revenue, the dashboard and `paying` keep
+ *  so TestFlight, Play testing and App Review work, while revenue, the egg and `paying` keep
  *  counting production only. Only test accounts can make sandbox purchases. */
 export function hasAccess(sub: Subscription, nowMs: number, renewalLag: number = DEFAULT_RENEWAL_LAG_HOURS): boolean {
   if (!LIVE.has(sub.status)) return false

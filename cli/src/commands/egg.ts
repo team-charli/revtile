@@ -1,13 +1,13 @@
-/** revtile dashboard: the browser dashboard without Claude. Serves the page (embedded in the CLI)
- *  on 127.0.0.1 only, under a random path segment so no other site or local page can find it,
- *  wrapped as Triceratops Mode wraps it (dashboard/page.ts). The page's datasets come from here:
- *  D1 ones from the admin API with the admin token added on this side (the browser never sees
- *  it), PostHog ones from POSTHOG_PERSONAL_API_KEY / POSTHOG_PROJECT_ID in this shell, else
- *  `missing`, so the page says the source is not connected instead of showing zero. */
+/** revtile egg: your numbers with the dinosaurs, in your browser. Serves the egg's page (embedded
+ *  in the CLI) on 127.0.0.1 only, under a random path segment so no other site or local page can
+ *  find it (egg/page.ts wraps it). Its datasets come from here: RevTile ones from the admin API
+ *  with the admin token added on this side (the browser never sees it), PostHog ones from
+ *  POSTHOG_PERSONAL_API_KEY / POSTHOG_PROJECT_ID in this shell, else `missing`, so the page says
+ *  the source is not connected instead of showing zero. */
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { wrapPage } from '../../../dashboard/page'
+import { wrapPage } from '../../../egg/page'
 import { bool, int } from '../args'
 import { Admin } from '../client'
 import type { Command } from '../command'
@@ -50,8 +50,8 @@ export function readDatasets(template: string): Map<string, Dataset> {
   if (!isRecord(raw) || !isRecord(raw.datasets)) return out
   for (const [id, d] of Object.entries(raw.datasets)) {
     if (!isRecord(d)) continue
-    if (d.connector === 'Cloudflare') out.set(id, { kind: 'd1' })
-    else if (d.connector === 'PostHog' && typeof d.query === 'string') out.set(id, { kind: 'posthog', query: d.query })
+    if (d.source === 'revtile') out.set(id, { kind: 'd1' })
+    else if (d.source === 'posthog' && typeof d.query === 'string') out.set(id, { kind: 'posthog', query: d.query })
   }
   return out
 }
@@ -170,7 +170,7 @@ export async function startDashboard(opts: DashboardOptions): Promise<Dashboard>
     const d = datasets.get(m[1])
     if (!d) return json(res, 404, { status: 'missing', message: `There is no dataset ${m[1]}` })
     if (d.kind === 'posthog') {
-      if (!posthog) return json(res, 200, { status: 'missing', message: 'PostHog is not configured: set POSTHOG_PERSONAL_API_KEY and POSTHOG_PROJECT_ID in the shell that runs revtile dashboard' })
+      if (!posthog) return json(res, 200, { status: 'missing', message: 'PostHog is not configured: set POSTHOG_PERSONAL_API_KEY and POSTHOG_PROJECT_ID in the shell that runs revtile egg' })
       const a = await runPosthog(io, posthog, d.query)
       return json(res, a.status === 'ok' ? 200 : 502, a)
     }
@@ -189,7 +189,7 @@ export async function startDashboard(opts: DashboardOptions): Promise<Dashboard>
     server.listen(opts.port ?? 0, '127.0.0.1', () => { server.off('error', reject); resolve() })
   })
   const addr: AddressInfo | string | null = server.address()
-  if (!addr || typeof addr === 'string') throw new CliError('The dashboard server has no address.')
+  if (!addr || typeof addr === 'string') throw new CliError('The egg\'s server has no address.')
   port = addr.port
   return {
     url: `http://127.0.0.1:${port}/${segment}/`,
@@ -199,13 +199,13 @@ export async function startDashboard(opts: DashboardOptions): Promise<Dashboard>
   }
 }
 
-export const dashboard: Command = {
-  name: 'dashboard',
-  summary: 'open the RevTile dashboard in your browser, served from this machine',
-  usage: 'revtile dashboard [--port n] [--no-open]',
+export const egg: Command = {
+  name: 'egg',
+  summary: 'open the egg: your numbers with the dinosaurs, in your browser, served from this machine',
+  usage: 'revtile egg [--port n] [--no-open]',
   details: [
-    'Serves the dashboard on 127.0.0.1 only, at a random path that changes every run, and opens it.',
-    'Its D1 figures come from your RevTile\'s admin API (the token stays here; the page never gets',
+    'Serves the egg on 127.0.0.1 only, at a random path that changes every run, and opens it.',
+    'Its figures come from your RevTile\'s admin API (the token stays here; the page never gets',
     'it). Its "reached the bank" figures come from PostHog when this shell has',
     'POSTHOG_PERSONAL_API_KEY and POSTHOG_PROJECT_ID (and POSTHOG_HOST for EU or self-hosted,',
     'POSTHOG_STRIPE_PREFIX / POSTHOG_APPLE_PREFIX for prefixed sources); otherwise those cards say',
@@ -224,7 +224,7 @@ export const dashboard: Command = {
       if (err instanceof CliError) throw err
       throw new CliError(`Could not listen on 127.0.0.1: ${err instanceof Error ? err.message : String(err)}`)
     }
-    io.write(`${bold(style, fg(style, 'green', 'RevTile dashboard'))} for ${target.url}\n  ${d.url}\n`)
+    io.write(`${bold(style, fg(style, 'green', 'RevTile egg'))} for ${target.url}\n  ${d.url}\n`)
     io.write(dim(style, '  Only this machine can open it. Ctrl-C stops it.') + '\n')
     if (!bool(ctx.args, 'no-open')) io.openUrl(d.url)
     const signal = io.interrupt()

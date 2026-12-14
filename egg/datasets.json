@@ -1,0 +1,32 @@
+{
+  "$comment": "The egg's datasets. A `revtile` dataset is read from your RevTile's admin API (GET /admin/datasets/<id>, its SQL in worker/src/datasets-sql.json); a `posthog` one runs its HogQL against your PostHog project ({{STRIPE_PREFIX}} and {{APPLE_PREFIX}} are your warehouse sources' table prefixes). Every query only reads.",
+  "datasets": {
+    "live": {
+      "title": "The book right now",
+      "description": "One row from D1 at the moment the page opens: new subscribers in the last 5, 12 and 24 hours and the 24 before, by store; paying subscribers by store, unattributed, set not to renew, in grace, past due; new and ended in 28 days; trials in flight, started today, ending in 7 days, set not to renew, converted and ended in 28 days. Production only.",
+      "source": "revtile"
+    },
+    "subscriptions": {
+      "title": "Subscriptions, 181 days",
+      "description": "One row per production subscription changed in the last 181 days or whose period reaches into them: store, product, status, period, grace, renewal, its own price and currency. Newest change first, at most 5,000.",
+      "source": "revtile"
+    },
+    "events": {
+      "title": "The events ledger, 181 days",
+      "description": "Every production event of the last 181 days with its subscription's store, product and user: type, when it happened, the price and currency it carried. Newest first, at most 5,000.",
+      "source": "revtile"
+    },
+    "apple_proceeds": {
+      "title": "Apple proceeds by day",
+      "description": "Apple's daily sales report rows for subscriptions over the last 181 days, from PostHog's App Store Connect source: units, developer proceeds in the currency Apple pays, what customers paid; one extra row with an empty day carries the day the reports run through.",
+      "query": "SELECT toString(s.report_date) AS day, s.country_code AS country, trim(s.currency_of_proceeds) AS currency, s.product_type_identifier AS product_type, nullIf(trim(s.subscription), '') AS subscription, sum(s.units) AS units, round(sum(s.developer_proceeds), 2) AS proceeds, round(sum(s.customer_price * s.units), 2) AS customer_paid, trim(s.customer_currency) AS customer_currency, '' AS reports_through FROM {{APPLE_PREFIX}}appstoreconnect_sales_reports AS s WHERE s.report_date >= today() - INTERVAL 181 DAY AND (s.product_type_identifier = 'IAY' OR s.developer_proceeds <> 0) GROUP BY day, country, currency, product_type, subscription, customer_currency UNION ALL SELECT '' AS day, '' AS country, '' AS currency, 'reports' AS product_type, NULL AS subscription, 0 AS units, 0 AS proceeds, 0 AS customer_paid, '' AS customer_currency, toString(max(t.report_date)) AS reports_through FROM {{APPLE_PREFIX}}appstoreconnect_sales_reports AS t",
+      "source": "posthog"
+    },
+    "stripe_proceeds": {
+      "title": "Stripe money by day",
+      "description": "Stripe charges per day and currency from PostHog's Stripe source (the Charge table, pushed by webhook), plus refunds and separately billed fee rows from the balance transactions: gross, fee and net in the currency's minor unit over the last 181 days.",
+      "query": "SELECT x.day AS day, x.type AS type, x.currency AS currency, sum(x.gross) AS gross_minor, sum(x.fee) AS fee_minor, sum(x.net) AS net_minor FROM ( SELECT toString(toDate(c.created_at)) AS day, 'charge' AS type, lower(c.currency) AS currency, c.amount AS gross, 0 AS fee, c.amount AS net FROM {{STRIPE_PREFIX}}stripe_charge AS c WHERE c.created_at >= now() - INTERVAL 181 DAY AND c.status = 'succeeded' AND c.paid = 1 UNION ALL SELECT toString(toDate(b.available_on)) AS day, if(b.type = 'stripe_fee', 'fee', 'refund') AS type, lower(b.currency) AS currency, b.amount AS gross, b.fee AS fee, b.net AS net FROM {{STRIPE_PREFIX}}stripe_balancetransaction AS b WHERE b.created_at >= now() - INTERVAL 181 DAY AND b.type IN ('stripe_fee', 'refund', 'payment_refund') ) AS x GROUP BY day, type, currency ORDER BY day, type, currency",
+      "source": "posthog"
+    }
+  }
+}

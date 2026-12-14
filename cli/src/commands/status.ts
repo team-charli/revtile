@@ -1,4 +1,4 @@
-/** revtile status: the hero, from GET /admin/status (the dashboard's `live` row, its version and mode). */
+/** revtile status: the hero, from GET /admin/status (the egg's `live` row, its version and mode). */
 import { adminFor, printJson, type Command } from '../command'
 import { DINO_WIDTH, dinoLines } from '../dino'
 import { bold, count, fg, pad, type Style } from '../format'
@@ -31,7 +31,7 @@ export const status: Command = {
   usage: 'revtile status [--json]',
   details: [
     'New subscribers in the last 5, 12 and 24 hours, paying subscribers by store, trials in flight,',
-    'paying rows without a user id, and the last 28 days: the dashboard\'s own `live` row, production',
+    'paying rows without a user id, and the last 28 days: the egg\'s own `live` row, production',
     'only. On a colour terminal a small dinosaur keeps watch beside the numbers.',
     '  --json   the raw answer of /admin/status',
   ].join('\n'),

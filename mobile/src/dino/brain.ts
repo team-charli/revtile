@@ -1,6 +1,6 @@
 /**
- * The dashboard's dinosaur, as a pure state machine for the phone (the rules of
- * dashboard/revtile-art.js, with its own timings from sprites.generated.ts), extended on the
+ * The egg's dinosaur, as a pure state machine for the phone (the rules of
+ * egg/revtile-art.js, with its own timings from sprites.generated.ts), extended on the
  * phone so dinosaurs come at the money from every side (owner, 2026-12-14). No timers and no
  * view: the component calls step() on a tick or a tap and draws xAt()/yAt(). Every range takes
  * rand() in [0, 1), so tests can fix the clock.
@@ -18,7 +18,7 @@
 import { T } from '../art/sprites.generated'
 
 export type DinoState = 'home' | 'walking' | 'chomping' | 'fleeing' | 'gone' | 'returning'
-/** 'normal': the dashboard's rules. 'eager': sets off within 1.5 s and eats every time (one per
+/** 'normal': the egg's rules. 'eager': sets off within 1.5 s and eats every time (one per
  *  screen, owner 2026-12-14). 'wanderer': wanders on its first trip, then eats one approach in four. */
 export type Temperament = 'normal' | 'eager' | 'wanderer'
 export const WANDERER_APPETITE = 0.25
@@ -136,7 +136,7 @@ function leave(d: Dino, at: number, g: Geometry): Dino {
   const y = yAt(d, at)
   const side: Side = d.facing
   const to = side === 'right' ? g.W + 8 : -g.w - 8
-  // Always at full running speed (the dashboard's 1.5 s floor turned the phone's short runs from a
+  // Always at full running speed (the egg's 1.5 s floor turned the phone's short runs from a
   // corner into a stroll; owner 2026-12-14): only a tiny floor so the run is still seen.
   const ms = clamp(Math.abs(to - x) / T.RUN_SPEED, 120, T.RUN_MAX_MS)
   return { ...d, state: 'fleeing', side, facing: side, then: 'gone', x0: x, y0: y, x1: to, y1: y, t0: at, t1: at + ms, next: at + ms }

@@ -7,6 +7,7 @@ import { entitlementFor, renewalLagHours, tokensMatch } from './entitlement'
 import type { Env } from './env'
 import { googleRoutes } from './google/routes'
 import { later, noteMilestone } from './milestones'
+import { ownerKeyRoutes } from './owner-keys'
 import type { AppOptions } from './options'
 import { d1Store } from './store'
 import { stripeRoutes } from './stripe/routes'
@@ -45,6 +46,7 @@ export function createApp(opts: AppOptions = {}): Hono<{ Bindings: Env }> {
   })
 
   app.route('/admin', adminRoutes(opts))
+  app.route('/keys', ownerKeyRoutes(opts))
   app.route('/device', deviceRoutes(opts))
   app.route('/apple', appleRoutes(opts))
   app.route('/google', googleRoutes(opts))

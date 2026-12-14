@@ -17,7 +17,7 @@ export function styleFor(io: Io, json: boolean): Style {
   return { color: io.stdoutIsTTY }
 }
 
-/** The brand colours, as the dashboard draws them. */
+/** The brand colours, as the egg draws them. */
 export const BRAND = {
   green: [0x2b, 0xff, 0x3c],
   greenDark: [0x0b, 0x4d, 0x12],

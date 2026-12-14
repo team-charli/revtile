@@ -43,11 +43,11 @@ describe('apple-test-notification', () => {
 
 describe('hero and doctor', () => {
   it('prints the hero', () => {
-    const lines = heroLines({ new_5h: 1, new_12h: 2, new_24h: 3, paying: 10, paying_apple: 6, paying_play: 1, paying_stripe: 3, trials: 2, unattributed: 1 }, 'https://claude.ai/artifact/x')
+    const lines = heroLines({ new_5h: 1, new_12h: 2, new_24h: 3, paying: 10, paying_apple: 6, paying_play: 1, paying_stripe: 3, trials: 2, unattributed: 1 })
     expect(lines[0]).toBe('🦖 RevTile: 10 paying (App Store 6 · Play 1 · Web 3)')
     expect(lines[1]).toBe('   New subscribers: 1 in 5 h · 2 in 12 h · 3 in 24 h')
     expect(lines[2]).toBe('   Trials in flight: 2 · 1 paying without a user id')
-    expect(lines[3]).toBe('   Dashboard: https://claude.ai/artifact/x')
+    expect(lines).toHaveLength(3)
   })
   it('says how long ago', () => {
     const now = Date.parse('2026-12-14T12:00:00Z')

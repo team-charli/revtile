@@ -1,5 +1,5 @@
 /** Why `sql` is not one read, or null when it is: a single SELECT or WITH … SELECT, no
- *  statement separator outside a string, no write keyword. The dashboard's dataset SQL
+ *  statement separator outside a string, no write keyword. The egg's dataset SQL
  *  passes through this before it runs on D1, through the admin API. */
 export function readOnlyProblem(sql: string): string | null {
   const s = sql.trim()

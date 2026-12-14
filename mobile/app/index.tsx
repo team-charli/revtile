@@ -1,4 +1,4 @@
-/** Home: the dashboard's live numbers for the active server, the dinosaurs on the money. */
+/** Home: the egg's live numbers for the active server, the dinosaurs on the money. */
 import { Redirect, router, useFocusEffect } from 'expo-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppState, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'

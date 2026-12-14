@@ -1,6 +1,6 @@
 /**
  * A money tile with its dinosaur. The figure is measured where it lands; the dinosaur's brain
- * (src/dino/brain.ts) runs on a 70 ms tick, the dashboard's running step. The eaten part is a
+ * (src/dino/brain.ts) runs on a 70 ms tick, the egg's running step. The eaten part is a
  * black cover over the figure from its right edge; the figure's text and its accessibility
  * label never change. A whole figure eaten leaves droppings, and a tap on them or the figure
  * gives it back. A tap on the dinosaur chases it off.
@@ -22,7 +22,7 @@ interface Props {
   others?: string[]
   kind: DinoKind
   temperament?: Temperament
-  /** false for a head count: there is no money to eat, so the dinosaur only wanders (the dashboard's rule). */
+  /** false for a head count: there is no money to eat, so the dinosaur only wanders (the egg's rule). */
   edible?: boolean
 }
 

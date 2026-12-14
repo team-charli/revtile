@@ -1,4 +1,4 @@
-/** One small pixel dinosaur in the dashboard's colours, drawn with half blocks (two pixels a
+/** One small pixel dinosaur in the egg's colours, drawn with half blocks (two pixels a
  *  character cell), for `revtile status` on a colour terminal. Never drawn without colour. */
 import { BRAND, type Hue } from './format'
 

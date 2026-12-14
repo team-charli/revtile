@@ -1,4 +1,4 @@
-// The dashboard's own files, imported as text (`with { type: 'text' }`) so `bun build --compile` embeds them.
+// The egg's own files, imported as text (`with { type: 'text' }`) so `bun build --compile` embeds them.
 declare module '*.js' {
   const text: string
   export default text

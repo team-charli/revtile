@@ -1,5 +1,5 @@
 /**
- * dash-runtime.js, the browser `dash` that `revtile dashboard` serves in place of the Claude Dashboard
+ * dash-runtime.js, the browser `dash` that `revtile egg` serves (its API began as the Claude Dashboard
  * type: loaders reshape answers, calcs recompute when their inputs or the params change,
  * drawings mount once and update, onData fires on data and on resize, a hidden part waits until
  * it is shown, a missing dataset reaches the page as missing; then the real RevTile page
@@ -37,7 +37,7 @@ afterEach(() => { while (open.length) open.pop()?.close() })
 
 /** A page with the runtime first, its datasets answered from `answers` (anything else is a 404 missing). */
 function boot(body: string, answers: Record<string, Body>, params: Record<string, unknown> = {}): Booted {
-  const win = new Window({ url: 'http://localhost/dashboard/', width: 1280, height: 900, settings: { enableJavaScriptEvaluation: true, suppressInsecureJavaScriptEnvironmentWarning: true } })
+  const win = new Window({ url: 'http://localhost/egg/', width: 1280, height: 900, settings: { enableJavaScriptEvaluation: true, suppressInsecureJavaScriptEnvironmentWarning: true } })
   open.push(win)
   const doc = win.document as unknown as Document
   doc.body.innerHTML = body
@@ -123,7 +123,7 @@ describe('calcs and params', () => {
     await settle()
     expect(b.dash.data('above').data).toEqual([{ n: 3 }])
     expect(calls).toBe(after + 1)
-    expect(b.win.localStorage.getItem('dash.params:/dashboard/')).toBe('{"min":2}')
+    expect(b.win.localStorage.getItem('dash.params:/egg/')).toBe('{"min":2}')
     b.dash.setParams({ min: null })
     expect(b.dash.params()).toEqual({ min: 1 })
     b.dash.setParams({ min: 0 }); b.dash.resetParams()

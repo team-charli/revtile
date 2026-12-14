@@ -26,7 +26,7 @@ function until(d: Dino, start: number, state: Dino['state'], limit = 600_000, ge
   throw new Error(`never reached ${state}; stuck in ${cur.state}`)
 }
 
-describe('the dinosaur on the phone (the dashboard rules)', () => {
+describe('the dinosaur on the phone (the egg rules)', () => {
   it('starts at home on the right, facing left, and sets off after 2.5 to 7 s', () => {
     const d = mount(0, GEO, low)
     expect(d).toMatchObject({ state: 'home', facing: 'left', eaten: 0, droppings: false })
@@ -50,7 +50,7 @@ describe('the dinosaur on the phone (the dashboard rules)', () => {
     const fled = until(chomping.d, chomping.at, 'fleeing', T.EAT_MAX_MS + 5000)
     expect(fled.d).toMatchObject({ eaten: 1, droppings: true, facing: 'left' })
     const gone = until(fled.d, fled.at, 'gone', 5000)
-    // It scurries: the run takes its distance at running speed (no stroll), never more than the dashboard's cap.
+    // It scurries: the run takes its distance at running speed (no stroll), never more than the egg's cap.
     const run = (fled.d.t1 - fled.d.t0)
     expect(Math.abs(fled.d.x1 - fled.d.x0) / run).toBeGreaterThanOrEqual(T.RUN_SPEED * 0.99)
     expect(gone.at - fled.at).toBeLessThanOrEqual(T.RUN_MAX_MS + 100)

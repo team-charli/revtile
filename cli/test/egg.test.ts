@@ -1,7 +1,7 @@
-/** revtile dashboard: the page on 127.0.0.1 behind a random path segment, its scripts, D1
+/** revtile egg: the page on 127.0.0.1 behind a random path segment, its scripts, D1
  *  datasets proxied with the admin token held server-side, PostHog from the shell or missing. */
 import { afterAll, describe, expect, it } from 'bun:test'
-import { startDashboard } from '../src/commands/dashboard'
+import { startDashboard } from '../src/commands/egg'
 import { run } from '../src/main'
 import { fakeAdmin, TOKEN } from './fake-admin'
 import { makeIo, tempHome } from './helpers'
@@ -10,7 +10,7 @@ const api = fakeAdmin()
 afterAll(() => api.stop())
 const target = { url: api.url, token: TOKEN }
 
-describe('revtile dashboard', () => {
+describe('revtile egg', () => {
   it('binds 127.0.0.1 under a random 32-hex path segment', async () => {
     const io = makeIo({ home: tempHome() })
     const a = await startDashboard({ io, target, port: 0 })
@@ -116,7 +116,7 @@ describe('revtile dashboard', () => {
   it('the command prints the URL, opens the browser unless --no-open, and stops on Ctrl-C', async () => {
     const env = { REVTILE_URL: api.url, REVTILE_ADMIN_TOKEN: TOKEN }
     const io = makeIo({ home: tempHome(), env })
-    const done = run(['dashboard', '--no-open'], io)
+    const done = run(['egg', '--no-open'], io)
     let url = ''
     for (let i = 0; i < 200 && !url; i++) {
       await Bun.sleep(5)
@@ -130,7 +130,7 @@ describe('revtile dashboard', () => {
     expect(await done).toBe(0)
 
     const opener = makeIo({ home: tempHome(), env })
-    const second = run(['dashboard', '--port', '0'], opener)
+    const second = run(['egg', '--port', '0'], opener)
     for (let i = 0; i < 200 && !opener.opened.length; i++) await Bun.sleep(5)
     expect(opener.opened[0]).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/[0-9a-f]{32}\/$/)
     opener.ctrlC()

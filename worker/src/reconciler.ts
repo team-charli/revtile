@@ -6,6 +6,7 @@
 import { DurableObject } from 'cloudflare:workers'
 import type { Env } from './env'
 import { reconcile } from './reconcile'
+import { withOwnerKeys } from './owner-keys'
 import { migratedOnce } from './self-migrate'
 import { d1Store } from './store'
 
@@ -29,7 +30,8 @@ export class Reconciler extends DurableObject<Env> {
     await this.ctx.storage.setAlarm(Date.now() + RECONCILE_EVERY_MS)
     try {
       await migratedOnce(this.env.DB)
-      const result = await reconcile(this.env, d1Store(this.env.DB))
+      const env = await withOwnerKeys(this.env)
+      const result = await reconcile(env, d1Store(env.DB))
       console.log(JSON.stringify({ revtile: 'reconcile', ...result }))
     } catch (err) {
       console.error('revtile: the reconcile failed; the next run is in six hours', err)

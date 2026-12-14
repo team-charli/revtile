@@ -123,6 +123,8 @@ export const up: Command = {
     const secrets: Record<string, string> = {
       ENTITLEMENT_TOKEN: have.get('ENTITLEMENT_TOKEN') || token(),
       ADMIN_TOKEN: have.get('ADMIN_TOKEN') || token(),
+      // Encrypts the store keys the owner adds from RevTile's own page (`revtile key-link`).
+      REVTILE_KEY_SECRET: have.get('REVTILE_KEY_SECRET') || token(),
       REVTILE_INSTANCE: instance,
     }
     const appleKey = str(args, 'apple-key')

@@ -1,16 +1,16 @@
 /**
- * The dashboard page as the Claude host would mount it: a full document on a black ground with
+ * The egg's page as `revtile egg` serves it: a full document on a black ground with
  * dash-runtime.js first, so the page's own scripts find `dash` when they run. Used by
- * `revtile dashboard` (cli/), which hands it the file contents it holds. No dependencies, no file
+ * `revtile egg` (cli/), which hands it the file contents it holds. No dependencies, no file
  * system.
  */
 
 export interface PageFiles {
-  /** dashboard/index.html as written. */
+  /** egg/index.html as written. */
   page: string
-  /** dashboard/meta.json, for the title; RevTile when absent or unreadable. */
+  /** egg/meta.json, for the title; RevTile when absent or unreadable. */
   meta?: string | null
-  /** dashboard/params.json, the page's default params; {} when absent or unreadable. */
+  /** egg/params.json, the page's default params; {} when absent or unreadable. */
   params?: string | null
 }
 

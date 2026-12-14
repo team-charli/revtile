@@ -1,4 +1,4 @@
-/** The dashboard's pixel volcano, erupting: a burst of lava every few seconds (src/art/eruption.ts). */
+/** The egg's pixel volcano, erupting: a burst of lava every few seconds (src/art/eruption.ts). */
 import { useIsFocused } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'

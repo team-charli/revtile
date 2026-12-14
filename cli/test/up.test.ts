@@ -135,6 +135,7 @@ describe('revtile up, on Cloudflare', () => {
     expect(w.atDeploy!.ENTITLEMENT_TOKEN).toMatch(HEX64)
     expect(w.atDeploy!.ADMIN_TOKEN).toMatch(HEX64)
     expect(w.atDeploy!.REVTILE_INSTANCE).toMatch(/^[0-9a-f]{16,}$/)
+    expect(w.atDeploy!.REVTILE_KEY_SECRET).toMatch(HEX64)
     expect(w.atDeploy!.REVTILE_MODE).toBeUndefined()
     expect(readFileSync(join(w.dir, '.gitignore'), 'utf8')).toContain('.revtile.env')
 
@@ -168,6 +169,7 @@ describe('revtile up, on Cloudflare', () => {
     expect(await run(['up', '--dir', w.dir], w.io)).toBe(0)
     expect(w.atDeploy!.ENTITLEMENT_TOKEN).toBe(first.ENTITLEMENT_TOKEN!)
     expect(w.atDeploy!.ADMIN_TOKEN).toBe(first.ADMIN_TOKEN!)
+    expect(w.atDeploy!.REVTILE_KEY_SECRET).toBe(first.REVTILE_KEY_SECRET!)
     expect(w.atDeploy!.REVTILE_INSTANCE).not.toBe(first.REVTILE_INSTANCE!)
   })
 

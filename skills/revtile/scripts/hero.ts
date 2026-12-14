@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /** `/revtile`: the hero in the terminal, read live from your D1.
- *  bun hero.ts --worker-dir <path> [--database DB] [--dashboard <url>] */
+ *  bun hero.ts --worker-dir <path> [--database DB] */
 import { need, parseArgs } from './lib/args'
 import { queryFor } from './d1'
 
@@ -24,13 +24,12 @@ SELECT
 
 export interface Hero { new_5h: number; new_12h: number; new_24h: number; paying: number; paying_apple: number; paying_play: number; paying_stripe: number; trials: number; unattributed: number }
 
-export function heroLines(h: Hero, dashboard?: string): string[] {
+export function heroLines(h: Hero): string[] {
   const lines = [
     `🦖 RevTile: ${h.paying} paying (App Store ${h.paying_apple} · Play ${h.paying_play} · Web ${h.paying_stripe})`,
     `   New subscribers: ${h.new_5h} in 5 h · ${h.new_12h} in 12 h · ${h.new_24h} in 24 h`,
     `   Trials in flight: ${h.trials}${h.unattributed ? ` · ${h.unattributed} paying without a user id` : ''}`,
   ]
-  if (dashboard) lines.push(`   Dashboard: ${dashboard}`)
   return lines
 }
 
@@ -38,5 +37,5 @@ if (import.meta.main) {
   const args = parseArgs(Bun.argv.slice(2))
   const [h] = await queryFor(args)<Hero>(HERO_SQL)
   if (!h) throw new Error('the hero query returned no row')
-  console.log(heroLines(h, args.dashboard).join('\n'))
+  console.log(heroLines(h).join('\n'))
 }
