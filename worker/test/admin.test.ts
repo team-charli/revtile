@@ -72,6 +72,9 @@ const ROUTES: { method: 'GET' | 'POST' | 'PUT' | 'DELETE'; path: string; body?: 
   { method: 'GET', path: '/admin/products' },
   { method: 'PUT', path: '/admin/products/stripe/price_1', body: { name: 'Pro' } },
   { method: 'POST', path: '/admin/products/sync', body: {} },
+  { method: 'POST', path: '/admin/ingest', body: {} },
+  { method: 'POST', path: '/admin/devices', body: { name: 'p' } },
+  { method: 'GET', path: '/admin/devices' },
 ]
 
 describe('admin auth', () => {

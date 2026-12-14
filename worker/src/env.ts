@@ -12,6 +12,8 @@ export interface Env {
   REVTILE_URL?: string
   /** Hours an auto-renewing row stays paying past its period end while the renewal is on its way (default 24; "0" turns it off). */
   RENEWAL_LAG_HOURS?: string
+  /** `1` on the proof server only: POST /demo/pair hands each install its own sandbox demo device. */
+  DEMO_PAIRING?: string
   POSTHOG_HOST?: string
   POSTHOG_PROJECT_API_KEY?: string
   APPLE_BUNDLE_ID?: string

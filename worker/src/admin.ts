@@ -30,6 +30,7 @@ import type { AppOptions } from './options'
 import { readOnlyProblem } from './read-only'
 import { isStoreId, listProducts, setProductName, syncProducts } from './products'
 import { createDevice, deleteDevice, getDevice, listDevices } from './devices'
+import { parseIngest } from './ingest'
 import { pairUrlFor, serverUrl } from './pairing'
 import { sendTest } from './push'
 import { recordChange } from './record'
@@ -444,6 +445,14 @@ export function adminRoutes(opts: AppOptions = {}): Hono<AdminEnv> {
       return c.json({ error: `Stripe import failed after ${imported} imported: ${errorText(err)}` }, 502)
     }
     return c.json({ imported, skipped, nextCursor: page.has_more ? (subs.at(-1)?.id ?? null) : null })
+  })
+
+  app.post('/ingest', async (c) => {
+    const parsed = await parseIngest(await jsonBody(c))
+    if ('error' in parsed) throw new BadRequest(parsed.error)
+    if (parsed.productName) await setProductName(c.env.DB, parsed.sub.store, parsed.sub.productId, parsed.productName, 'store', now())
+    const result = await recordChange(c.env, c.executionCtx, parsed.sub, parsed.event, opts.fetcher)
+    return c.json(result.duplicate ? { recorded: false, duplicate: true } : { recorded: true })
   })
 
   app.get('/products', async (c) => c.json({ items: await listProducts(c.env.DB) }))

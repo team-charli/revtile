@@ -1,6 +1,8 @@
 import type Stripe from 'stripe'
 import { getSubscriptionStatuses } from './apple/server-api'
 import { appleTransactionChange } from './apple/map'
+import { DEMO_CAP, DEMO_IDLE_DAYS } from './demo'
+import { sweepDemo } from './devices'
 import type { Env } from './env'
 import { PLAY_NOTIFICATION, playChange } from './google/map'
 import { getPubSubSubscription, getSubscriptionV2 } from './google/play-api'
@@ -118,6 +120,11 @@ export async function reconcile(env: Env, store: RevtileStore, deps: ReconcileDe
       failed++
       console.warn(`revtile: reconcile could not re-read ${row.store}:${row.storeRef}`, err)
     }
+  }
+  try {
+    await sweepDemo(env.DB, full.now(), { idleDays: DEMO_IDLE_DAYS, cap: DEMO_CAP })
+  } catch (err) {
+    console.warn('revtile: demo sweep failed', err)
   }
   const pipeStates = await pipes(env, full.fetcher)
   await Promise.allSettled(pending)
