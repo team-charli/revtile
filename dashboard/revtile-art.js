@@ -21,73 +21,199 @@
   const COLORS = {
     G: '#2bff3c', g: '#109a24', K: '#000000', W: '#ffffff', O: '#ff8a1f', o: '#c45a00', Y: '#ffd21f',
     P: '#b65cff', p: '#7a35c9', T: '#19d3b5', t: '#0b8f7a', B: '#b0651e', L: '#ff6a00', R: '#ff3b1f',
-    V: '#4a2370', v: '#2a1244',
+    V: '#4a2370', v: '#2a1244', M: '#3a0010',
   };
-  /* Rows of pixels, one character per pixel, '.' clear. A dinosaur has a body, a jaw that
-     drops when it chomps and legs that step when it walks; it faces left. */
+  /* Rows of pixels, one character per pixel, '.' clear. A dinosaur faces left and has a body,
+     legs that step when it walks, and a big head in two frames of the same size: closed, and
+     open (upper teeth W pointing down, a dark gape M, the lower jaw dropped as a wedge with
+     its teeth pointing up). Every head has an eye (W and K). Chomping swaps the two frames. */
   const SPRITES = {
     stego: {
       name: 'stegosaurus',
+      head: {
+        x: 0, y: 3,
+        closed: [
+          '....OOOOO.....',
+          '..OOOOOOOOO...',
+          '.OOOWKOOOOOO..',
+          'OOOOWKOOOOOOO.',
+          'OOOOOOOOOOOOOO',
+          'OWOWOWOOOOOOOO',
+          'ooooooooOOOOOO',
+          '.OOOOOOOOOOOOO',
+          '..ooooooooOOO.',
+          '..............',
+          '..............',
+          '..............',
+        ],
+        open: [
+          '....OOOOO.....',
+          '..OOOOOOOOO...',
+          '.OOOWKOOOOOO..',
+          'OOOOWKOOOOOOO.',
+          'OOOOOOOOOOOOOO',
+          'W.W.W.WOOOOOOO',
+          'MMMMMMMMMOOOOO',
+          '.MMMMMMMMOOOOO',
+          '..MMMMMMMOOOOO',
+          'W..W.W.WMOOOOO',
+          '.OOOOOOOOOOOOO',
+          '..ooooooooOOO.',
+        ],
+      },
       body: [
-        '............Y...Y...Y.....',
-        '...........YYY.YYY.YYY....',
-        '..........YYYYYYYYYYYY....',
-        '..OOOO...OOOOOOOOOOOOOO...',
-        '.OOKOOO.OOOOOOOOOOOOOOOO..',
-        'OOOOOOOOOOOOOOOOOOOOOOOOOOY',
-        'OWW.WOO.OOOOOOOOOOOOOOOO.OO',
-        '.........ooooooooooooo.....',
+        '......................Y...Y...Y.......',
+        '.....................YYY.YYY.YYY......',
+        '....................YYYYYYYYYYYYY.....',
+        '...................YYOOOOOOOOOOOYY....',
+        '.................OOOOOOOOOOOOOOOOOO...',
+        '...............OOOOOOOOOOOOOOOOOOOOO..',
+        '............OOOOOOOOOOOOOOOOOOOOOOOOO.',
+        '...........OOOOOOOOOOOOOOOOOOOOOOOOOOOO',
+        '...........OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOY',
+        '............ooooooooooooooooooooooo..OOOOY',
+        '.............ooooooooooooooooooo..........',
       ],
-      jaw: { x: 0, y: 7, rows: ['OOOOO'] },
-      legs: { x: 8, y: 8, rows: ['OO..OO...OO..OO', 'OO..OO...OO..OO'] },
+      legs: { x: 14, y: 11, rows: ['OO...OO......OO...OO', 'OO...OO......OO...OO', 'oo...oo......oo...oo'] },
     },
     raptor: {
       name: 'raptor',
+      head: {
+        x: 0, y: 0,
+        closed: [
+          '...GGGGGG...',
+          '.GGGGGGGGGG.',
+          'GGGWKGGGGGGG',
+          'GGGWKGGGGGGG',
+          'GGGGGGGGGGGG',
+          'GWGWGWGGGGGG',
+          'ggggggggGGGG',
+          '.GGGGGGGGGG.',
+          '............',
+          '............',
+          '............',
+        ],
+        open: [
+          '...GGGGGG...',
+          '.GGGGGGGGGG.',
+          'GGGWKGGGGGGG',
+          'GGGWKGGGGGGG',
+          'GGGGGGGGGGGG',
+          'W.W.W.WGGGGG',
+          'MMMMMMMMGGGG',
+          '.MMMMMMMGGGG',
+          'W.W.W.WMGGGG',
+          '.GGGGGGGGGG.',
+          '..gggggggg..',
+        ],
+      },
       body: [
-        '...GGGG..............',
-        '..GGKGGG.............',
-        '.GGGGGGGG............',
-        'GWGWG.GGG............',
-        '......GGG............',
-        '......GGGGGGGG.......',
-        '....GGGGGGGGGGGG.....',
-        '.......GGGGGGGGGGGG..',
-        '........GGGGG....GGGG',
+        '',
+        '',
+        '',
+        '',
+        '..........GGG.................',
+        '..........GGGG................',
+        '...........GGGG...............',
+        '............GGGGGGGGGG........',
+        '...........GGGGGGGGGGGGG......',
+        '.........GGGGGGGGGGGGGGGGGG...',
+        '...........GGGGGGGGGGGGGGGGGGG',
+        '............ggggggggg.....GGGGG',
       ],
-      jaw: { x: 0, y: 4, rows: ['GGGGG'] },
-      legs: { x: 7, y: 9, rows: ['.GG..GG', 'GG...GG', 'GGG.GGG'] },
+      legs: { x: 13, y: 12, rows: ['GG....GG', '.GG...GG', 'GGG..GGG'] },
     },
     bronto: {
       name: 'brontosaurus',
+      head: {
+        x: 0, y: 0,
+        closed: [
+          '..PPPPP...',
+          '.PPPPPPPP.',
+          'PPPWKPPPPP',
+          'PPPWKPPPPP',
+          'PWPWPWPPPP',
+          'ppppppPPPP',
+          '.PPPPPPPP.',
+          '..........',
+          '..........',
+        ],
+        open: [
+          '..PPPPP...',
+          '.PPPPPPPP.',
+          'PPPWKPPPPP',
+          'PPPWKPPPPP',
+          'W.W.W.PPPP',
+          'MMMMMMMPPP',
+          '.MMMMMMPPP',
+          'W.W.W.MPPP',
+          '.pppppppP.',
+        ],
+      },
       body: [
-        '.PPP..................',
-        'PPKPP.................',
-        'PPPPP.................',
-        '..PP..................',
-        '..PP..................',
-        '..PP....PPPPPP........',
-        '..PPPPPPPPPPPPPP......',
-        '...PPPPPPPPPPPPPPPP...',
-        '....PPPPPPPPPPPPPPPPPP',
-        '....pppppppppppppp....',
+        '',
+        '',
+        '',
+        '',
+        '',
+        '',
+        '......PPP................',
+        '......PPP................',
+        '.......PPP...............',
+        '.......PPP...PPPPPP......',
+        '........PPPPPPPPPPPPP....',
+        '........PPPPPPPPPPPPPPP..',
+        '.........PPPPPPPPPPPPPPPPP',
+        '..........ppppppppppppp..PPP',
       ],
-      jaw: { x: 0, y: 3, rows: ['PP'] },
-      legs: { x: 4, y: 10, rows: ['PP..PP...PP..PP', 'PP..PP...PP..PP'] },
+      legs: { x: 10, y: 14, rows: ['PP..PP....PP..PP', 'PP..PP....PP..PP'] },
     },
     trike: {
       name: 'triceratops',
+      head: {
+        x: 0, y: 0,
+        closed: [
+          '.......tttt...',
+          '.W....tTTTTt..',
+          'WW...tTTTTTTt.',
+          '.WTTTTTTTTTTt.',
+          'TTTWKTTTTTTTTt',
+          'TTTWKTTTTTTTTt',
+          'TTTTTTTTTTTTT.',
+          'TWTWTWTTTTTTT.',
+          'ttttttttTTTTT.',
+          '.TTTTTTTTTTT..',
+          '..............',
+          '..............',
+        ],
+        open: [
+          '.......tttt...',
+          '.W....tTTTTt..',
+          'WW...tTTTTTTt.',
+          '.WTTTTTTTTTTt.',
+          'TTTWKTTTTTTTTt',
+          'TTTWKTTTTTTTTt',
+          'TTTTTTTTTTTTT.',
+          'W.W.W.WTTTTTT.',
+          'MMMMMMMMTTTTT.',
+          '.MMMMMMMTTTTT.',
+          'W.W.W.WMTTTT..',
+          '.ttttttttTT...',
+        ],
+      },
       body: [
-        '.......tt............',
-        '.W....tTTt...........',
-        'WWW..tTTTTt..........',
-        '.TTTTTTTTTt..........',
-        'TTKTTTTTTTTTTTT......',
-        'TTTTTTTTTTTTTTTTT....',
-        '.....TTTTTTTTTTTTTTTT',
-        '......ttttttttttt....',
+        '',
+        '',
+        '',
+        '',
+        '...........TTTTTTTTT.....',
+        '..........TTTTTTTTTTTTT..',
+        '..........TTTTTTTTTTTTTTT',
+        '..........TTTTTTTTTTTTTTTTT',
+        '...........TTTTTTTTTTTTTTTTTT',
+        '............ttttttttttttt....',
       ],
-      jaw: { x: 0, y: 6, rows: ['TTTT'] },
-      legs: { x: 6, y: 8, rows: ['TT.TT..TT.TT', 'TT.TT..TT.TT'] },
+      legs: { x: 12, y: 10, rows: ['TT.TT....TT.TT', 'TT.TT....TT.TT'] },
     },
     palm: {
       body: [
@@ -188,7 +314,8 @@
   function sizeOf(s) {
     let w = 0, h = s.body.length;
     for (const r of s.body) w = Math.max(w, r.length);
-    for (const part of [s.jaw, s.legs]) {
+    const parts = [s.legs, s.head && { x: s.head.x, y: s.head.y, rows: s.head.open }, s.head && { x: s.head.x, y: s.head.y, rows: s.head.closed }];
+    for (const part of parts) {
       if (!part) continue;
       h = Math.max(h, part.y + part.rows.length);
       for (const r of part.rows) w = Math.max(w, part.x + r.length);
@@ -216,8 +343,14 @@
     }
     const svg = svgEl('svg', { class: 'rt-px rt-px-' + name, viewBox: '0 0 ' + w + ' ' + h, width: w * px, height: h * px, 'shape-rendering': 'crispEdges', 'aria-hidden': 'true' });
     const body = svgEl('g', { class: 'rt-body' }); rects(body, s.body, 0, 0); svg.appendChild(body);
-    if (s.jaw) { const g = svgEl('g', { class: 'rt-jaw' }); rects(g, s.jaw.rows, s.jaw.x, s.jaw.y); svg.appendChild(g); }
     if (s.legs) { const g = svgEl('g', { class: 'rt-legs' }); rects(g, s.legs.rows, s.legs.x, s.legs.y); svg.appendChild(g); }
+    if (s.head) {
+      for (const frame of ['closed', 'open']) {
+        const g = svgEl('g', { class: 'rt-snout rt-snout-' + frame });
+        rects(g, s.head[frame], s.head.x, s.head.y);
+        svg.appendChild(g);
+      }
+    }
     return svg;
   }
 
@@ -229,6 +362,7 @@
   const EAT_MAX_MS = 120000;
   const BITE_MS = 1500;
   const FLEE_MS = 700;
+  const CRUMB_MS = 1100;
   const SPEED = 0.07; // CSS pixels per millisecond
   function rand(a, b) { return a + Math.random() * (b - a); }
   function reducedMotion() {
@@ -248,7 +382,7 @@
     btn.appendChild(svgOf(kind, scale || 3));
     host.appendChild(btn);
     const card = host.closest('.rt-card') || host.parentElement;
-    const st = { host, btn, card, kind, px: scale || 3, timers: new Set(), target: null, eaten: 0, poop: null, reduced: reducedMotion(), state: '', at: { x: 0, y: 0 } };
+    const st = { host, btn, card, kind, px: scale || 3, timers: new Set(), crumbs: new Set(), target: null, eaten: 0, poop: null, reduced: reducedMotion(), state: '', at: { x: 0, y: 0 } };
     st.later = (fn, ms) => { const id = setTimeout(() => { st.timers.delete(id); fn(); }, ms); st.timers.add(id); };
     btn.addEventListener('click', (ev) => { ev.preventDefault(); ev.stopPropagation(); shoo(st); });
     st.onCard = () => { if (st.target) { restore(st); shoo(st); } };
@@ -266,6 +400,7 @@
   function unmountDino(st) {
     if (!st) return;
     clearTimers(st);
+    clearCrumbs(st);
     restore(st);
     if (st.card) st.card.removeEventListener('click', st.onCard);
   }
@@ -351,12 +486,42 @@
       target.style.clipPath = clipFor(st.eaten);
       const p = mouthPoint(st, target, st.eaten);
       if (p) place(st, p, 300);
+      crumbs(st, target, 3);
+      st.later(() => { if (st.state === 'chomping') crumbs(st, target, 2); }, BITE_MS / 2);
       if (st.eaten >= 1) { droppings(st, target); return; }
       st.later(bite, BITE_MS);
     };
     st.later(bite, BITE_MS);
   }
+  /* Crumbs of the figure fall from the mouth and fade: small pixel squares in the figure's own
+     colour, a few per bite, gone after CRUMB_MS; never with reduced motion. */
+  function crumbs(st, target, n) {
+    if (st.reduced || st.state !== 'chomping') return;
+    const s = SPRITES[st.kind];
+    const { h } = sizeOf(s);
+    const k = (st.btn.offsetHeight || h * st.px) / h;
+    let color = '#ffffff';
+    try { const c = window.getComputedStyle ? window.getComputedStyle(target).color : ''; if (c) color = c; } catch (e) { /* keep white */ }
+    for (let i = 0; i < n; i++) {
+      const c = document.createElement('span');
+      c.className = 'rt-crumb';
+      c.setAttribute('aria-hidden', 'true');
+      const size = Math.max(2, Math.round(k * (i % 3 === 0 ? 2 : 1)));
+      c.style.width = size + 'px';
+      c.style.height = size + 'px';
+      c.style.left = Math.round(st.at.x + k * rand(0, 6)) + 'px';
+      c.style.top = Math.round(st.at.y + k * (s.head.y + rand(6, 9))) + 'px';
+      c.style.background = color;
+      c.style.setProperty('--rt-dx', Math.round(rand(-14, 4)) + 'px');
+      c.style.animationDelay = Math.round(rand(0, 200)) + 'ms';
+      st.host.appendChild(c);
+      st.crumbs.add(c);
+      st.later(() => { c.remove(); st.crumbs.delete(c); }, CRUMB_MS);
+    }
+  }
+  function clearCrumbs(st) { for (const c of st.crumbs) c.remove(); st.crumbs.clear(); }
   function droppings(st, target) {
+    clearCrumbs(st);
     target.classList.remove('rt-chomped');
     target.classList.add('rt-eaten');
     if (st.card) st.card.setAttribute('aria-label', (target.getAttribute('data-chomp') || 'Figure') + ': ' + String(target.textContent || '').trim() + ' (a dinosaur ate it; tap to get it back)');
@@ -384,6 +549,7 @@
   /* Off the card's right edge and away for 150 to 210 seconds. */
   function leave(st) {
     clearTimers(st);
+    clearCrumbs(st);
     const away = rand(AWAY_MIN_MS, AWAY_MAX_MS);
     const gone = () => { st.btn.hidden = true; setState(st, 'gone'); st.later(() => comeBack(st), away); };
     if (st.reduced) { gone(); return; }
@@ -405,5 +571,5 @@
     walkTo(st, home, 'returning', () => { face(st, 'left'); setState(st, 'home'); st.later(() => approach(st), rand(4000, 9000)); });
   }
 
-  window.revtileArt = { COLORS, SPRITES, DINOS, SLIVER, AWAY_MIN_MS, AWAY_MAX_MS, EAT_MIN_MS, EAT_MAX_MS, BITE_MS, FLEE_MS, svgOf, mountDino, updateDino, unmountDino, clipFor };
+  window.revtileArt = { COLORS, SPRITES, DINOS, SLIVER, AWAY_MIN_MS, AWAY_MAX_MS, EAT_MIN_MS, EAT_MAX_MS, BITE_MS, FLEE_MS, CRUMB_MS, svgOf, mountDino, updateDino, unmountDino, clipFor };
 })();

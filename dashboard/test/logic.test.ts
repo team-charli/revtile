@@ -836,17 +836,105 @@ describe('the dinosaurs', () => {
   })
 })
 
+type Head = { x: number; y: number; closed: string[]; open: string[] }
+type Sprite = { body: string[]; head?: Head; legs?: { x: number; rows: string[] } }
+type Art = { COLORS: Record<string, string>; SPRITES: Record<string, Sprite>; DINOS: string[]; svgOf: (n: string, s?: number) => Element }
+function loadArt(): Art {
+  const ctx: { window: { revtileArt?: Art }; document: Document } = { window: {}, document: new Window().document as unknown as Document }
+  runInNewContext(source('revtile-art.js'), ctx)
+  if (!ctx.window.revtileArt) throw new Error('no revtileArt')
+  return ctx.window.revtileArt
+}
+const ART = loadArt()
+const pixels = (rows: string[], ch: string): number => rows.reduce((n, r) => n + [...r].filter((c) => c === ch).length, 0)
+
 describe('the sprites', () => {
   it('use only the palette, and every one draws as crisp rect pixels', () => {
-    const ctx: { window: { revtileArt?: { COLORS: Record<string, string>; SPRITES: Record<string, { body: string[]; jaw?: { rows: string[] }; legs?: { rows: string[] } }>; svgOf: (n: string, s?: number) => Element } }; document: Document } = { window: {}, document: new Window().document as unknown as Document }
-    runInNewContext(source('revtile-art.js'), ctx)
-    const art = ctx.window.revtileArt
-    if (!art) throw new Error('no revtileArt')
-    for (const [name, sp] of Object.entries(art.SPRITES)) {
-      for (const row of [...sp.body, ...(sp.jaw?.rows ?? []), ...(sp.legs?.rows ?? [])]) for (const ch of row) if (ch !== '.') expect(art.COLORS, name + ' ' + ch).toHaveProperty(ch)
-      const svgEl = art.svgOf(name, 3)
+    for (const [name, sp] of Object.entries(ART.SPRITES)) {
+      for (const row of [...sp.body, ...(sp.head?.closed ?? []), ...(sp.head?.open ?? []), ...(sp.legs?.rows ?? [])]) for (const ch of row) if (ch !== '.') expect(ART.COLORS, name + ' ' + ch).toHaveProperty(ch)
+      const svgEl = ART.svgOf(name, 3)
       expect(svgEl.getAttribute('shape-rendering'), name).toBe('crispEdges')
       expect(svgEl.querySelectorAll('rect').length, name).toBeGreaterThan(2)
     }
+  })
+  it('every dinosaur has a big head in two frames of one size, closed and open, with an eye in both', () => {
+    expect([...ART.DINOS]).toEqual(['stego', 'raptor', 'bronto', 'trike'])
+    for (const d of ART.DINOS) {
+      const h = ART.SPRITES[d]?.head
+      if (!h) throw new Error(d + ' has no head')
+      expect(h.open.length, d).toBe(h.closed.length)
+      expect(Math.max(...h.open.map((r) => r.length)), d).toBe(Math.max(...h.closed.map((r) => r.length)))
+      expect(h.closed.length, d).toBeGreaterThanOrEqual(9)
+      for (const frame of [h.closed, h.open]) { expect(pixels(frame, 'K'), d).toBeGreaterThan(0); expect(pixels(frame, 'W'), d).toBeGreaterThan(0) }
+      const svgEl = ART.svgOf(d, 3)
+      expect(svgEl.querySelectorAll('g.rt-snout-closed rect').length, d).toBeGreaterThan(5)
+      expect(svgEl.querySelectorAll('g.rt-snout-open rect').length, d).toBeGreaterThan(5)
+    }
+  })
+  it('the open frame has teeth pointing down, a dark gape and teeth pointing up on the dropped jaw', () => {
+    expect(ART.COLORS).toHaveProperty('M')
+    for (const d of ART.DINOS) {
+      const open = ART.SPRITES[d]?.head?.open ?? []
+      const gapeRows = open.map((r, i) => (r.includes('M') ? i : -1)).filter((i) => i >= 0)
+      expect(pixels(open, 'M'), d).toBeGreaterThanOrEqual(10)
+      const first = Math.min(...gapeRows), last = Math.max(...gapeRows)
+      expect(open[first - 1], d + ' upper teeth').toMatch(/^W/) // the row above the gape hangs teeth
+      expect(pixels([open[first - 1] ?? ''], 'W'), d).toBeGreaterThanOrEqual(3)
+      expect(pixels([open[last] ?? '', open[last + 1] ?? ''], 'W'), d + ' lower teeth').toBeGreaterThanOrEqual(3)
+      expect(pixels(ART.SPRITES[d]?.head?.closed ?? [], 'M'), d + ' closed has no gape').toBe(0)
+      expect(open.length - 1, d + ' the jaw drops below the gape').toBeGreaterThan(last)
+    }
+  })
+  it("the stegosaurus' head is about a third of its length", () => {
+    const sp = ART.SPRITES.stego
+    if (!sp?.head) throw new Error('no stego head')
+    const headW = Math.max(...sp.head.closed.map((r) => r.length))
+    const bodyW = Math.max(...sp.body.map((r) => r.length))
+    expect(headW / bodyW).toBeGreaterThanOrEqual(0.3)
+  })
+  it('chomping swaps the frames with steps(), behind prefers-reduced-motion', () => {
+    const motion = /@media \(prefers-reduced-motion: no-preference\) \{([\s\S]*)$/.exec(/<style>([\s\S]*?)<\/style>/.exec(html)?.[1] ?? '')?.[1] ?? ''
+    expect(motion).toMatch(/\.rt-chomping \.rt-snout-open \{ animation: [a-z-]+ [.\d]+s steps\(1\) infinite; \}/)
+    expect(motion).toMatch(/\.rt-chomping \.rt-snout-closed \{ animation: [a-z-]+ [.\d]+s steps\(1\) infinite; \}/)
+    expect(html).not.toMatch(/rt-jaw[^-]/)
+  })
+})
+
+describe('crumbs', () => {
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers() })
+  it('fall only while a dinosaur chomps, and go when it is chased off', () => {
+    const t = dinoCard(false)
+    expect(t.host.querySelectorAll('.rt-crumb').length).toBe(0)
+    let seen = 0
+    for (let i = 0; i < 140; i++) {
+      vi.advanceTimersByTime(100)
+      const n = t.host.querySelectorAll('.rt-crumb').length
+      if (n) expect(stateOf(t.btn()), 'crumbs while ' + stateOf(t.btn())).toBe('chomping')
+      seen = Math.max(seen, n)
+    }
+    expect(stateOf(t.btn())).toBe('chomping')
+    expect(seen).toBeGreaterThanOrEqual(3)
+    vi.advanceTimersByTime(3 * S_)
+    const crumb = t.host.querySelector('.rt-crumb') as unknown as HTMLElement | null
+    expect(crumb?.getAttribute('aria-hidden')).toBe('true')
+    expect(t.fig.textContent).toBe('$1,234')
+    t.btn().click()
+    expect(t.host.querySelectorAll('.rt-crumb').length).toBe(0)
+    vi.advanceTimersByTime(5 * S_)
+    expect(t.host.querySelectorAll('.rt-crumb').length).toBe(0)
+    t.end()
+  })
+  it('none fall when the whole figure is gone', () => {
+    const t = dinoCard(false)
+    vi.advanceTimersByTime(140 * S_)
+    expect(t.fig.classList.contains('rt-eaten')).toBe(true)
+    expect(t.host.querySelectorAll('.rt-crumb').length).toBe(0)
+    t.end()
+  })
+  it('never fall with reduced motion', () => {
+    const t = dinoCard(true)
+    for (let i = 0; i < 40; i++) { vi.advanceTimersByTime(10 * S_); expect(t.host.querySelectorAll('.rt-crumb').length).toBe(0) }
+    t.end()
   })
 })
