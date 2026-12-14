@@ -135,7 +135,9 @@ function leave(d: Dino, at: number, g: Geometry): Dino {
   const y = yAt(d, at)
   const side: Side = d.state === 'chomping' || d.eaten > 0 || d.droppings ? d.side : x + g.w / 2 > g.W / 2 ? 'right' : 'left'
   const to = side === 'right' ? g.W + 8 : -g.w - 8
-  const ms = clamp(Math.abs(to - x) / T.RUN_SPEED, T.RUN_MIN_MS, T.RUN_MAX_MS)
+  // Always at full running speed (the dashboard's 1.5 s floor turned the phone's short runs from a
+  // corner into a stroll; owner 2026-12-14): only a tiny floor so the run is still seen.
+  const ms = clamp(Math.abs(to - x) / T.RUN_SPEED, 120, T.RUN_MAX_MS)
   return { ...d, state: 'fleeing', side, facing: side, then: 'gone', x0: x, y0: y, x1: to, y1: y, t0: at, t1: at + ms, next: at + ms }
 }
 

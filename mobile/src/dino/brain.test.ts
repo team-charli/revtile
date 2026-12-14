@@ -50,7 +50,9 @@ describe('the dinosaur on the phone (the dashboard rules)', () => {
     const fled = until(chomping.d, chomping.at, 'fleeing', T.EAT_MAX_MS + 5000)
     expect(fled.d).toMatchObject({ eaten: 1, droppings: true, facing: 'right' })
     const gone = until(fled.d, fled.at, 'gone', 5000)
-    expect(gone.at - fled.at).toBeGreaterThanOrEqual(T.RUN_MIN_MS - 100)
+    // It scurries: the run takes its distance at running speed (no stroll), never more than the dashboard's cap.
+    const run = (fled.d.t1 - fled.d.t0)
+    expect(Math.abs(fled.d.x1 - fled.d.x0) / run).toBeGreaterThanOrEqual(T.RUN_SPEED * 0.99)
     expect(gone.at - fled.at).toBeLessThanOrEqual(T.RUN_MAX_MS + 100)
     expect(tick(gone.d, gone.at + T.AWAY_MIN_MS - 100).state).toBe('gone')
     expect(tick(gone.d, gone.at + T.AWAY_MIN_MS + 50).state).toBe('returning')
@@ -173,6 +175,19 @@ describe('temperament: one eager eater, the rest mostly wanderers', () => {
     const home: Dino = { ...mount(0, GEO, low, 'wanderer'), trips: 1, next: 1000 }
     expect(step(home, { kind: 'tick' }, 1000, GEO, seq(0.9, 0.5, 0.5)).then).toBe('wanderBack')
     expect(step(home, { kind: 'tick' }, 1000, GEO, seq(0.1, 0)).then).toBe('arriveFigure')
+  })
+})
+
+describe('a tapped dinosaur scurries', () => {
+  it('runs off at full running speed however close the edge is: a short run is quick, never a stroll', () => {
+    // At home in the bottom-right corner, 8 px from the edge: tapped, it is gone in a blink.
+    const home = mount(0, GEO, low)
+    const fled = step(home, { kind: 'tapDino' }, 100, GEO, low)
+    expect(fled.state).toBe('fleeing')
+    const ms = fled.t1 - fled.t0
+    const dist = Math.abs(fled.x1 - fled.x0)
+    expect(dist / ms).toBeGreaterThanOrEqual(T.RUN_SPEED * 0.99)
+    expect(ms).toBeLessThan(600)
   })
 })
 
