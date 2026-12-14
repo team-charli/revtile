@@ -60,3 +60,13 @@ describe('hero and doctor', () => {
     expect(parseArgs(['--a', '1', '--sandbox', '--b', 'x'])).toEqual({ a: '1', sandbox: 'true', b: 'x' })
   })
 })
+
+describe('apple-test-notification testStatus', () => {
+  it('waits (null) while Apple answers 404, and returns the payload once it is there', async () => {
+    const { testStatus } = await import('../apple-test-notification')
+    let n = 0
+    const fetcher = (async () => (++n === 1 ? new Response('{"errorCode":4040008}', { status: 404 }) : Response.json({ signedPayload: 'a.b.c', sendAttempts: [{ sendAttemptResult: 'SUCCESS' }] }))) as unknown as typeof fetch
+    expect(await testStatus('t', true, 'tok', fetcher)).toBeNull()
+    expect(await testStatus('t', true, 'tok', fetcher)).toEqual({ signedPayload: 'a.b.c', sendAttempts: [{ sendAttemptResult: 'SUCCESS' }] })
+  })
+})
