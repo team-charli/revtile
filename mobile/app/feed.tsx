@@ -62,7 +62,7 @@ export default function Feed() {
             <Text style={styles.type}>{LABELS[e.type] ?? e.type}{e.environment === 'sandbox' ? ' · sandbox' : ''}</Text>
             <Text style={styles.price}>{e.priceMicros !== null && e.currency ? formatMoney(e.priceMicros, e.currency) : ''}</Text>
           </View>
-          <Small>{e.productId} · {STORE_NAMES[e.store] ?? e.store} · {relTime(e.occurredAt, now)}</Small>
+          <Small>{e.productName || e.productId} · {STORE_NAMES[e.store] ?? e.store} · {relTime(e.occurredAt, now)}</Small>
           {e.userId ? <Small tone="green">{e.userId} ›</Small> : null}
         </Pressable>
       )}

@@ -100,6 +100,14 @@ describe('device routes', () => {
     expect(second.nextBefore).toBeNull()
   })
 
+  it('/device/events carries each product\'s display name when it has one', async () => {
+    const d = await device()
+    await d1Store(env.DB).applyChange(sub({ storeRef: 'sub_N' }), ev({ storeRef: 'sub_N', payloadHash: 'pn1' }))
+    await env.DB.prepare("INSERT INTO products (store, product_id, display_name, source, updated_at) VALUES ('stripe', 'price_pro', 'Pro', 'store', 'x')").run()
+    const body = await json(await call('/device/events', { token: d.token }))
+    expect((body.items as { productName: string | null }[])[0]?.productName).toBe('Pro')
+  })
+
   it('/device/users/:id answers like the admin route', async () => {
     const d = await device()
     await d1Store(env.DB).applyChange(sub(), ev())

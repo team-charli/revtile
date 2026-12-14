@@ -39,6 +39,8 @@ export interface FeedEvent {
   store: string
   type: EventType
   productId: string
+  /** The product's display name, from servers new enough to send it. */
+  productName?: string | null
   userId: string | null
   environment: Environment
   occurredAt: string

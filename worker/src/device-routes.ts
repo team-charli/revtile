@@ -65,7 +65,16 @@ export function deviceRoutes(opts: AppOptions = {}): Hono<DeviceEnv> {
     const { results } = await (cursor ? stmt.bind(cursor.at, cursor.at, cursor.id, limit + 1) : stmt.bind(limit + 1)).all<EventRow>()
     const page = results.slice(0, limit)
     const last = page.at(-1)
-    return c.json({ items: page.map(eventOf), nextBefore: results.length > limit && last ? `${last.received_at}|${last.id}` : null })
+    // Each row's product display name (the products table), so the feed reads "Pro", not a price id.
+    const names = new Map<string, string>()
+    for (const r of page) {
+      const key = `${r.store}\u0000${r.product_id}`
+      if (names.has(key)) continue
+      const row = await c.env.DB.prepare('SELECT display_name FROM products WHERE store = ? AND product_id = ?').bind(r.store, r.product_id).first<{ display_name: string }>()
+      names.set(key, row?.display_name ?? '')
+    }
+    const items = page.map((r) => ({ ...eventOf(r), productName: names.get(`${r.store}\u0000${r.product_id}`) || null }))
+    return c.json({ items, nextBefore: results.length > limit && last ? `${last.received_at}|${last.id}` : null })
   })
 
   app.get('/users/:userId', async (c) => c.json(await userAnswer(c.env, c.req.param('userId'), now())))
