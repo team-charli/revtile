@@ -1,6 +1,6 @@
 {
   "name": "revtile",
-  "version": "1.2.0",
+  "version": "1.2.2",
   "description": "The RevTile CLI: operate your own self-hosted RevTile (Raptor or Triceratops Mode) and open its dashboard. Only dinosaurs stand between you and your money.",
   "license": "MIT",
   "type": "module",

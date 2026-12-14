@@ -6,7 +6,7 @@
 
 <p align="center"><img src="docs/art/revtile-dashboard.png" alt="The RevTile dashboard, shown with sample data: new subscribers, recurring revenue, revenue by store, and pixel dinosaurs eating the revenue figures" width="100%"><br><sub>The dashboard, shown with sample data.</sub></p>
 
-The dinosaurs are hungry. Leave one alone and it eats your revenue figure, bite by bite, and leaves green droppings where the number was. Tap it and it runs off for about three minutes. Tap the droppings and your number comes back. The real number never changes underneath, and with reduced motion on they just stand there.
+The dinosaurs are hungry. Leave one alone and it eats your revenue figure, bite by bite, and leaves green droppings where the number was. Tap it and it runs off for about three minutes. Tap the droppings and your number comes back. The real number never changes underneath. There is no off switch.
 
 RevTile is your own subscription backend and revenue dashboard, set up for you by Claude Code. It does the job RevenueCat does: it hears from the App Store, Google Play and Stripe every time someone subscribes, renews, cancels or gets refunded. It checks that each message is genuine, keeps the record of who is paying, and answers your app when it asks. Then it draws the whole business as a loud, 8-bit dinosaur dashboard inside Claude.
 

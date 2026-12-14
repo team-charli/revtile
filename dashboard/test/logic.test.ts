@@ -450,14 +450,25 @@ type Calc = { inputs: string[]; fn: (...rows: unknown[]) => unknown }
 type DrawFn = (el: Element) => void
 type DrawObj = { mount: (el: Element) => unknown; update: (el: Element, made: unknown) => void; unmount?: (el: Element, made: unknown) => void }
 type Status = { status: string; data: unknown; truncated?: boolean }
-function loadPage(doc: Document | null, data: Map<string, Status> = new Map(), reduced = false): { loaders: Map<string, { description: string; fn: LoaderFn }>; calcs: Map<string, Calc>; draws: Map<string, DrawFn | DrawObj>; ctx: object } {
+type PageWindow = { matchMedia: (q: string) => { matches: boolean }; localStorage: { getItem: (k: string) => string | null; setItem: (k: string, v: string) => void } }
+type PageOpts = { osReduce?: boolean; storage?: Map<string, string> }
+type Page = { loaders: Map<string, { description: string; fn: LoaderFn }>; calcs: Map<string, Calc>; draws: Map<string, DrawFn | DrawObj>; reruns: string[]; win: PageWindow; storage: Map<string, string> }
+/* The page in a stand-in for the Dashboard type. `osReduce` makes matchMedia report the
+   operating system's reduced-motion setting as on, which the page must ignore. */
+function loadPage(doc: Document | null, data: Map<string, Status> = new Map(), opts: PageOpts = {}): Page {
   const loaders = new Map<string, { description: string; fn: LoaderFn }>()
   const calcs = new Map<string, Calc>()
   const draws = new Map<string, DrawFn | DrawObj>()
+  const reruns: string[] = []
+  const storage = opts.storage ?? new Map<string, string>()
+  const win: PageWindow = {
+    matchMedia: (q: string) => ({ matches: !!opts.osReduce && q.includes('reduce') }),
+    localStorage: { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => { storage.set(k, v) } },
+  }
   const dash = {
     loader: (id: string, l: { description: string; fn: LoaderFn }) => { loaders.set(id, l) },
     calc: (id: string, c: Calc) => { calcs.set(id, c) },
-    draw: (id: string, d: DrawFn | DrawObj) => { draws.set(id, d) },
+    draw: (id: string, d?: DrawFn | DrawObj) => { if (d === undefined) reruns.push(id); else draws.set(id, d) },
     onData: () => undefined,
     params: () => ({ window: 28 }),
     setParams: () => undefined,
@@ -466,7 +477,7 @@ function loadPage(doc: Document | null, data: Map<string, Status> = new Map(), r
   }
   const stubDoc = { querySelectorAll: () => [] }
   const ctx = createContext({
-    window: { matchMedia: (q: string) => ({ matches: reduced && q.includes('reduce') }) },
+    window: win,
     dash, document: doc ?? stubDoc, location: { hash: '' },
     setTimeout: (f: () => void, ms: number) => setTimeout(f, ms),
     clearTimeout: (id: ReturnType<typeof setTimeout>) => clearTimeout(id),
@@ -474,7 +485,7 @@ function loadPage(doc: Document | null, data: Map<string, Status> = new Map(), r
   runInContext(source('revtile-logic.js'), ctx)
   runInContext(source('revtile-art.js'), ctx)
   runInContext(source('revtile.js'), ctx)
-  return { loaders, calcs, draws, ctx }
+  return { loaders, calcs, draws, reruns, win, storage }
 }
 const page = loadPage(null)
 const d1 = page.loaders.get('events')?.fn
@@ -601,11 +612,13 @@ describe('page structure', () => {
     expect(js).toContain("'data-chomp': 'Reached the bank'")
     expect(js).toContain("'data-chomp': r.store + ' revenue'")
   })
-  it('puts every motion behind prefers-reduced-motion', () => {
+  it('the same motion for every viewer: no prefers-reduced-motion, no motion setting, no switch', () => {
     const css = /<style>([\s\S]*?)<\/style>/.exec(html)?.[1] ?? ''
-    const outside = css.replace(/@media \(prefers-reduced-motion: no-preference\) \{[\s\S]*$/, '')
-    expect(outside).not.toMatch(/animation|@keyframes/)
-    expect(css).toContain('@media (prefers-reduced-motion: no-preference)')
+    expect(css).not.toContain('prefers-reduced-motion')
+    for (const text of [html, js, source('revtile-art.js'), source('revtile-logic.js'), source('dash-runtime.js')]) {
+      expect(text).not.toMatch(/prefers-reduced-motion|matchMedia|revtile\.dinos|data-toggle="dinos"/)
+    }
+    expect(css).toMatch(/\.rt-dino\.rt-chomping \.rt-snout-open \{ animation:/)
   })
   it('names nothing of the app it was ported from', () => {
     for (const text of [html, js, source('revtile-logic.js'), source('revtile-art.js'), source('datasets.template.json'), source('../worker/src/datasets-sql.json')]) {
@@ -696,7 +709,7 @@ describe('the page draws', () => {
       ['apple_proceeds', { status: 'error', data: [] }],
       ['stripe_proceeds', { status: 'ok', data: [] }],
     ])
-    const p = loadPage(doc as unknown as Document, data, true)
+    const p = loadPage(doc as unknown as Document, data, { osReduce: true })
     const raw: Record<string, unknown[]> = { live: [LIVE], subscriptions: SUBS, events: EVENTS, apple_proceeds: [], stripe_proceeds: [] }
     for (const [id, c] of p.calcs) {
       if (c.inputs.includes('apple_proceeds')) { data.set(id, { status: 'error', data: null }); continue }
@@ -735,7 +748,7 @@ describe('the page draws', () => {
 /* The dinosaurs, on one card, with fake timers and a laid-out geometry. */
 type Rect = { left: number; right: number; top: number; bottom: number; width: number; height: number; x: number; y: number }
 const rect = (left: number, top: number, width: number, height: number): Rect => ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top })
-function dinoCard(reduced: boolean): { doc: Document; card: Element; fig: HTMLElement; host: HTMLElement; btn: () => HTMLElement; end: () => void } {
+function dinoCard(opts: PageOpts = {}): { doc: Document; card: Element; fig: HTMLElement; host: HTMLElement; btn: () => HTMLElement; end: () => void } {
   const win = new Window()
   const doc = win.document as unknown as Document
   doc.body.innerHTML = '<article class="rt-card" id="c"><h3>MRR</h3><span class="rt-big" data-chomp="Monthly recurring revenue">$1,234</span><div class="rt-dino-layer" data-draw="dino" data-sprite="stego" data-scale="3"></div></article>'
@@ -749,7 +762,7 @@ function dinoCard(reduced: boolean): { doc: Document; card: Element; fig: HTMLEl
   hostEl.getBoundingClientRect = () => rect(0, 0, 400, 160) as unknown as DOMRect
   Object.defineProperty(hostEl, 'clientWidth', { value: 400 })
   Object.defineProperty(hostEl, 'clientHeight', { value: 160 })
-  const p = loadPage(doc, new Map(), reduced)
+  const p = loadPage(doc, new Map(), opts)
   const d = p.draws.get('dino')
   if (!d || typeof d === 'function') throw new Error('no dino drawing')
   const made = d.mount(hostEl)
@@ -767,7 +780,7 @@ describe('the dinosaurs', () => {
   beforeEach(() => { vi.useFakeTimers() })
   afterEach(() => { vi.useRealTimers() })
   it('walk to a revenue figure and chomp it without changing its text', () => {
-    const t = dinoCard(false)
+    const t = dinoCard()
     expect(stateOf(t.btn())).toBe('home')
     vi.advanceTimersByTime(14 * S_)
     expect(stateOf(t.btn())).toBe('chomping')
@@ -778,7 +791,7 @@ describe('the dinosaurs', () => {
     t.end()
   })
   it('a whole figure eaten leaves droppings, keeps its exact text, and tapping the droppings restores it', () => {
-    const t = dinoCard(false)
+    const t = dinoCard()
     vi.advanceTimersByTime(14 * S_ + 125 * S_)
     expect(t.fig.classList.contains('rt-eaten')).toBe(true)
     expect(t.fig.style.clipPath).toBe('inset(0 100% 0 0)')
@@ -796,7 +809,7 @@ describe('the dinosaurs', () => {
     t.end()
   })
   it('an eaten figure is eaten once; a tap on the card gives it back', () => {
-    const t = dinoCard(false)
+    const t = dinoCard()
     vi.advanceTimersByTime(140 * S_ + 220 * S_) // eaten, gone, back again
     expect(t.fig.classList.contains('rt-eaten')).toBe(true)
     expect(t.host.querySelectorAll('.rt-poop').length).toBe(1)
@@ -805,38 +818,58 @@ describe('the dinosaurs', () => {
     expect(t.host.querySelector('.rt-poop')).toBeNull()
     t.end()
   })
-  it('a tapped dinosaur runs off, gives a half-eaten figure back, and returns after 150 to 210 seconds', () => {
-    const t = dinoCard(false)
+  it('a tapped dinosaur visibly runs off the card edge, gives a half-eaten figure back, and returns after 150 to 210 seconds', () => {
+    const t = dinoCard()
     vi.advanceTimersByTime(20 * S_)
     expect(stateOf(t.btn())).toBe('chomping')
+    const tappedAt = parseFloat(t.btn().style.left)
     t.btn().click()
     expect(t.fig.style.clipPath).toBe('')
     expect(t.fig.classList.contains('rt-chomped')).toBe(false)
-    vi.advanceTimersByTime(S_)
-    expect(stateOf(t.btn())).toBe('gone')
+    expect(t.btn().classList.contains('rt-face-right')).toBe(true)
+    let last = tappedAt, moves = 0
+    for (let i = 0; i < 10; i++) { vi.advanceTimersByTime(100); const x = parseFloat(t.btn().style.left); if (x > last) moves++; last = x }
+    expect(stateOf(t.btn())).toBe('fleeing') // at 1 s, still running and in sight
+    expect(t.btn().hidden).toBe(false)
+    expect(t.btn().classList.contains('rt-fleeing')).toBe(true)
+    expect(parseFloat(t.btn().style.left)).toBeGreaterThan(tappedAt)
+    expect(parseFloat(t.btn().style.left)).toBeLessThan(400)
+    expect(moves).toBeGreaterThanOrEqual(8) // small steps, not a few jumps
+    vi.advanceTimersByTime(2 * S_)
+    expect(stateOf(t.btn())).toBe('gone') // by 3 s, past the edge and hidden
     expect(t.btn().hidden).toBe(true)
-    vi.advanceTimersByTime(148 * S_)
+    expect(parseFloat(t.btn().style.left)).toBeGreaterThanOrEqual(400)
+    vi.advanceTimersByTime(146 * S_)
     expect(stateOf(t.btn())).toBe('gone')
     vi.advanceTimersByTime(63 * S_)
     expect(t.btn().hidden).toBe(false)
     expect(['returning', 'home', 'walking', 'chomping']).toContain(stateOf(t.btn()))
     t.end()
   })
-  it('with reduced motion a dinosaur stands still and never eats, and a tap still sends it away', () => {
-    const t = dinoCard(true)
-    const at = t.btn().style.left
-    vi.advanceTimersByTime(400 * S_)
-    expect(stateOf(t.btn())).toBe('home')
-    expect(t.btn().style.left).toBe(at)
-    expect(t.fig.classList.contains('rt-chomped')).toBe(false)
-    expect(t.fig.style.clipPath).toBe('')
-    expect(t.host.querySelector('.rt-poop')).toBeNull()
+  it('the operating system asking for reduced motion changes nothing: they still wander, eat, drop crumbs and run', () => {
+    const t = dinoCard({ osReduce: true })
+    vi.advanceTimersByTime(14 * S_)
+    expect(stateOf(t.btn())).toBe('chomping')
+    vi.advanceTimersByTime(3 * S_)
+    expect(t.fig.style.clipPath).toMatch(/^polygon\(/)
+    let crumbs = 0
+    for (let i = 0; i < 20; i++) { vi.advanceTimersByTime(100); crumbs = Math.max(crumbs, t.host.querySelectorAll('.rt-crumb').length) }
+    expect(crumbs).toBeGreaterThan(0)
     t.btn().click()
-    expect(stateOf(t.btn())).toBe('gone')
-    expect(t.btn().hidden).toBe(true)
-    vi.advanceTimersByTime(211 * S_)
-    expect(stateOf(t.btn())).toBe('home')
+    vi.advanceTimersByTime(S_)
+    expect(stateOf(t.btn())).toBe('fleeing')
     expect(t.btn().hidden).toBe(false)
+    vi.advanceTimersByTime(2 * S_)
+    expect(stateOf(t.btn())).toBe('gone')
+    t.end()
+  })
+  it('the run takes 1.5 to 2.6 seconds, by distance', () => {
+    const t = dinoCard()
+    t.btn().click() // from home, near the right edge: the shortest run
+    vi.advanceTimersByTime(1400)
+    expect(stateOf(t.btn())).toBe('fleeing')
+    vi.advanceTimersByTime(1300)
+    expect(stateOf(t.btn())).toBe('gone')
     t.end()
   })
 })
@@ -897,8 +930,10 @@ describe('the sprites', () => {
     const bodyW = Math.max(...sp.body.map((r) => r.length))
     expect(headW / bodyW).toBeGreaterThanOrEqual(0.3)
   })
-  it('chomping swaps the frames with steps(), behind prefers-reduced-motion', () => {
-    const motion = /@media \(prefers-reduced-motion: no-preference\) \{([\s\S]*)$/.exec(/<style>([\s\S]*?)<\/style>/.exec(html)?.[1] ?? '')?.[1] ?? ''
+  it('chomping swaps the frames with steps(); running moves the legs twice as fast as walking', () => {
+    const motion = /<style>([\s\S]*?)<\/style>/.exec(html)?.[1] ?? ''
+    const rate = (cls: string): number => Number(new RegExp('\\.rt-dino\\.' + cls + ' \\.rt-legs \\{ animation: rt-step ([.\\d]+)s').exec(motion)?.[1])
+    expect(rate('rt-fleeing') * 2).toBeCloseTo(rate('rt-walking'))
     expect(motion).toMatch(/\.rt-chomping \.rt-snout-open \{ animation: [a-z-]+ [.\d]+s steps\(1\) infinite; \}/)
     expect(motion).toMatch(/\.rt-chomping \.rt-snout-closed \{ animation: [a-z-]+ [.\d]+s steps\(1\) infinite; \}/)
     expect(html).not.toMatch(/rt-jaw[^-]/)
@@ -909,7 +944,7 @@ describe('crumbs', () => {
   beforeEach(() => { vi.useFakeTimers() })
   afterEach(() => { vi.useRealTimers() })
   it('fall only while a dinosaur chomps, and go when it is chased off', () => {
-    const t = dinoCard(false)
+    const t = dinoCard()
     expect(t.host.querySelectorAll('.rt-crumb').length).toBe(0)
     let seen = 0
     for (let i = 0; i < 140; i++) {
@@ -931,15 +966,10 @@ describe('crumbs', () => {
     t.end()
   })
   it('none fall when the whole figure is gone', () => {
-    const t = dinoCard(false)
+    const t = dinoCard()
     vi.advanceTimersByTime(140 * S_)
     expect(t.fig.classList.contains('rt-eaten')).toBe(true)
     expect(t.host.querySelectorAll('.rt-crumb').length).toBe(0)
-    t.end()
-  })
-  it('never fall with reduced motion', () => {
-    const t = dinoCard(true)
-    for (let i = 0; i < 40; i++) { vi.advanceTimersByTime(10 * S_); expect(t.host.querySelectorAll('.rt-crumb').length).toBe(0) }
     t.end()
   })
 })

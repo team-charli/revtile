@@ -13,8 +13,8 @@
    the value, and the dinosaur wanders off. A tap on a dinosaur sends it running off the card's
    edge for 150 to 210 seconds and gives a half-eaten figure back; a tap on the droppings or
    the card gives an eaten figure back and sends the dinosaur away. A figure is eaten at most
-   once until it is given back. With reduced motion a dinosaur stands still and eats nothing,
-   and a tap still sends it away. */
+   once until it is given back. They behave the same for every viewer: there is no setting, and
+   no operating-system motion setting is read. */
 (function () {
   'use strict';
   const SVGNS = 'http://www.w3.org/2000/svg';
@@ -374,13 +374,13 @@
   const EAT_MIN_MS = 60000;
   const EAT_MAX_MS = 120000;
   const BITE_MS = 1500;
-  const FLEE_MS = 700;
   const CRUMB_MS = 1100;
-  const SPEED = 0.07; // CSS pixels per millisecond
+  const SPEED = 0.07; // walking, CSS pixels per millisecond
+  const RUN_SPEED = 0.22; // running away
+  const RUN_MIN_MS = 1500;
+  const RUN_MAX_MS = 2600;
+  const RUN_STEP_MS = 70;
   function rand(a, b) { return a + Math.random() * (b - a); }
-  function reducedMotion() {
-    try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; }
-  }
   /* A dinosaur in its drawing's host (an absolutely placed layer over its card). It owns its
      button, its droppings and its timers; to the figure it eats it only sets class, style and
      aria-label, and it never touches the figure's text. */
@@ -395,16 +395,17 @@
     btn.appendChild(svgOf(kind, scale || 3));
     host.appendChild(btn);
     const card = host.closest('.rt-card') || host.parentElement;
-    const st = { host, btn, card, kind, px: scale || 3, timers: new Set(), crumbs: new Set(), target: null, eaten: 0, poop: null, reduced: reducedMotion(), state: '', at: { x: 0, y: 0 } };
+    const st = { host, btn, card, kind, px: scale || 3, timers: new Set(), crumbs: new Set(), target: null, eaten: 0, poop: null, state: '', at: { x: 0, y: 0 } };
     st.later = (fn, ms) => { const id = setTimeout(() => { st.timers.delete(id); fn(); }, ms); st.timers.add(id); };
     btn.addEventListener('click', (ev) => { ev.preventDefault(); ev.stopPropagation(); shoo(st); });
     st.onCard = () => { if (st.target) { restore(st); shoo(st); } };
     if (card) card.addEventListener('click', st.onCard);
     setState(st, 'home');
     place(st, homeOf(st), 0);
-    if (!st.reduced) st.later(() => approach(st), rand(2500, 7000));
+    st.later(() => approach(st), rand(2500, 7000));
     return st;
   }
+  /* A redraw: the figure may have left, the card may have changed size. */
   function updateDino(st) {
     if (!st) return;
     if (st.target && !st.target.isConnected) restore(st);
@@ -421,7 +422,8 @@
   function setState(st, s) {
     st.state = s;
     st.btn.setAttribute('data-state', s);
-    st.btn.classList.toggle('rt-walking', s === 'walking' || s === 'returning' || s === 'fleeing');
+    st.btn.classList.toggle('rt-walking', s === 'walking' || s === 'returning');
+    st.btn.classList.toggle('rt-fleeing', s === 'fleeing');
     st.btn.classList.toggle('rt-chomping', s === 'chomping');
   }
   function dims(st) {
@@ -507,9 +509,9 @@
     st.later(bite, BITE_MS);
   }
   /* Crumbs of the figure fall from the mouth and fade: small pixel squares in the figure's own
-     colour, a few per bite, gone after CRUMB_MS; never with reduced motion. */
+     colour, a few per bite, gone after CRUMB_MS. */
   function crumbs(st, target, n) {
-    if (st.reduced || st.state !== 'chomping') return;
+    if (st.state !== 'chomping') return;
     const s = SPRITES[st.kind];
     const { h } = sizeOf(s);
     const k = (st.btn.offsetHeight || h * st.px) / h;
@@ -559,17 +561,31 @@
     st.target = null;
     st.eaten = 0;
   }
-  /* Off the card's right edge and away for 150 to 210 seconds. */
+  /* Away for 150 to 210 seconds. It runs there: turned to face the card's right edge (away
+     from the money it eats from the right), at RUN_SPEED, in small steps every RUN_STEP_MS,
+     for 1.5 to 2.6 seconds, visible all the way and hidden only once it has crossed the edge. */
+  function runTime(st) {
+    const dist = Math.max(0, dims(st).W + 8 - st.at.x);
+    return Math.min(RUN_MAX_MS, Math.max(RUN_MIN_MS, dist / RUN_SPEED));
+  }
   function leave(st) {
     clearTimers(st);
     clearCrumbs(st);
     const away = rand(AWAY_MIN_MS, AWAY_MAX_MS);
     const gone = () => { st.btn.hidden = true; setState(st, 'gone'); st.later(() => comeBack(st), away); };
-    if (st.reduced) { gone(); return; }
     face(st, 'right');
     setState(st, 'fleeing');
-    place(st, { x: dims(st).W + 24, y: st.at.y }, FLEE_MS);
-    st.later(gone, FLEE_MS);
+    const from = st.at.x, to = dims(st).W + 8, y = st.at.y;
+    const ms = runTime(st);
+    const steps = Math.max(1, Math.round(ms / RUN_STEP_MS));
+    let i = 0;
+    const step = () => {
+      i++;
+      place(st, { x: from + (to - from) * Math.min(1, i / steps), y }, 0);
+      if (i >= steps) { gone(); return; }
+      st.later(step, RUN_STEP_MS);
+    };
+    st.later(step, RUN_STEP_MS);
   }
   function shoo(st) {
     if (st.state === 'fleeing' || st.state === 'gone') return;
@@ -579,10 +595,9 @@
   function comeBack(st) {
     st.btn.hidden = false;
     const home = homeOf(st);
-    if (st.reduced) { place(st, home, 0); setState(st, 'home'); return; }
     place(st, { x: dims(st).W + 24, y: home.y }, 0);
     walkTo(st, home, 'returning', () => { face(st, 'left'); setState(st, 'home'); st.later(() => approach(st), rand(4000, 9000)); });
   }
 
-  window.revtileArt = { COLORS, SPRITES, DINOS, SLIVER, AWAY_MIN_MS, AWAY_MAX_MS, EAT_MIN_MS, EAT_MAX_MS, BITE_MS, FLEE_MS, CRUMB_MS, svgOf, mountDino, updateDino, unmountDino, clipFor };
+  window.revtileArt = { COLORS, SPRITES, DINOS, SLIVER, AWAY_MIN_MS, AWAY_MAX_MS, EAT_MIN_MS, EAT_MAX_MS, BITE_MS, CRUMB_MS, RUN_SPEED, RUN_MIN_MS, RUN_MAX_MS, RUN_STEP_MS, svgOf, mountDino, updateDino, unmountDino, clipFor };
 })();

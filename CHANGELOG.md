@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.2, 2026-12-14
+
+- The dinosaurs always move. The page no longer reads the system's reduce-motion setting, which on some Macs made the dinosaurs stand still, eat nothing, and vanish when tapped. There is no off switch.
+- A tapped dinosaur visibly runs off: it turns to the card's edge and runs there in small steps over 1.5 to 2.6 seconds, legs at double speed.
+
 ## 1.2.1, 2026-12-14
 
 - Raptor setup builds again: the Worker's admin API read its SQL from `dashboard/`, which setup doesn't copy. The SQL now lives in `worker/src/datasets-sql.json`, and the dashboard and server read it from there.

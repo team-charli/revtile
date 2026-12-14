@@ -51,10 +51,10 @@ describe('records', () => {
 })
 
 describe('help and version', () => {
-  it('--version prints 1.2.0', async () => {
+  it('--version prints 1.2.2', async () => {
     const io = makeIo()
     expect(await run(['--version'], io)).toBe(0)
-    expect(io.out().trim()).toBe('revtile 1.2.0')
+    expect(io.out().trim()).toBe('revtile 1.2.2')
   })
   it('help lists every command; help <command> explains one', async () => {
     const io = makeIo()
