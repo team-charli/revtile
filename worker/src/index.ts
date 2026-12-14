@@ -1,9 +1,33 @@
 import { Hono } from 'hono'
+import { appleRoutes } from './apple/routes'
+import { entitlementFor, tokensMatch } from './entitlement'
 import type { Env } from './env'
+import { googleRoutes } from './google/routes'
+import type { AppOptions } from './options'
+import { d1Store } from './store'
+import { stripeRoutes } from './stripe/routes'
 
-export const app = new Hono<{ Bindings: Env }>()
+export function createApp(opts: AppOptions = {}): Hono<{ Bindings: Env }> {
+  const app = new Hono<{ Bindings: Env }>()
+  const now = opts.now ?? Date.now
 
-app.get('/health', (c) => c.json({ ok: true, name: 'revtile' }))
+  app.get('/health', (c) => c.json({ ok: true, name: 'revtile' }))
+
+  app.get('/entitlement/:user_id', async (c) => {
+    const header = c.req.header('Authorization') ?? ''
+    const token = header.startsWith('Bearer ') ? header.slice(7) : ''
+    if (!tokensMatch(token, c.env.ENTITLEMENT_TOKEN ?? '')) return c.json({ error: 'unauthorized' }, 401)
+    const subs = await d1Store(c.env.DB).forUser(c.req.param('user_id'))
+    return c.json(entitlementFor(subs, now()))
+  })
+
+  app.route('/apple', appleRoutes(opts))
+  app.route('/google', googleRoutes(opts))
+  app.route('/stripe', stripeRoutes(opts))
+  return app
+}
+
+export const app = createApp()
 
 export default {
   fetch: app.fetch,
