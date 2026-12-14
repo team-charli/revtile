@@ -36,13 +36,13 @@ export function base64url(input: string | ArrayBuffer | Uint8Array): string {
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
 
-export function base64urlDecode(input: string): Uint8Array {
+export function base64urlDecode(input: string): Uint8Array<ArrayBuffer> {
   const b64 = input.replace(/-/g, '+').replace(/_/g, '/')
   const binary = atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4))
   return Uint8Array.from(binary, (c) => c.charCodeAt(0))
 }
 
-function pemToPkcs8(pem: string): Uint8Array {
+function pemToPkcs8(pem: string): Uint8Array<ArrayBuffer> {
   const body = pem.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----/g, '').replace(/\\n|\s+/g, '')
   return Uint8Array.from(atob(body), (c) => c.charCodeAt(0))
 }

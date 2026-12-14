@@ -8,3 +8,4 @@ dist/
 .superpowers/
 worker/test/fixtures/apple-test-chain/*.key.pem.tmp
 generated_images/
+!.env.example

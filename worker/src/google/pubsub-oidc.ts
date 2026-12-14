@@ -87,7 +87,7 @@ export async function verifyPubSubPush(authHeader: string | null, env: Env, jwks
   if (!jwk || !jwk.n || !jwk.e) throw new PubSubAuthError(`no Google key for kid ${String(kid)}`)
 
   const key = await crypto.subtle.importKey('jwk', { kty: 'RSA', n: jwk.n, e: jwk.e, alg: 'RS256', ext: true }, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify'])
-  let signature: Uint8Array
+  let signature: Uint8Array<ArrayBuffer>
   try {
     signature = base64urlDecode(s)
   } catch {
