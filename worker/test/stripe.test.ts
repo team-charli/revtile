@@ -216,7 +216,8 @@ describe('POST /stripe/webhook: subscriptions', () => {
     await send(event('customer.subscription.created', subscription({ metadata: {} })), api)
     const [row] = await rows()
     expect(row).toMatchObject({ store_ref: 'sub_1', user_id: null, status: 'active' })
-    expect(api.calls).toEqual(['/v1/checkout/sessions?subscription=sub_1&limit=1'])
+    // The Checkout Session lookup for the user, then the one-time lookup of the new price's product name.
+    expect(api.calls).toEqual(['/v1/checkout/sessions?subscription=sub_1&limit=1', '/v1/prices/price_monthly?expand[0]=product'])
     expect(await events()).toHaveLength(1)
   })
 

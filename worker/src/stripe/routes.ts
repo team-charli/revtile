@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import Stripe from 'stripe'
 import type { Env } from '../env'
 import type { AppOptions } from '../options'
+import { ensureStripeName } from '../products'
 import { recordChange } from '../record'
 import { d1Store } from '../store'
 import { isoUtc } from '../types'
@@ -77,6 +78,8 @@ export async function handleStripeEvent(
   async function record(subscription: Stripe.Subscription, hints?: StripeChangeHints): Promise<StripeOutcome> {
     const change = stripeChange(event, subscription, hints)
     if (!change) return 'ignored'
+    // Name a new price before the push, so its first notification says the product's name.
+    await ensureStripeName(env, change.sub.productId, fetcher)
     const result = await recordChange(env, ctx, change.sub, change.event, fetcher)
     return result.duplicate ? 'duplicate' : 'recorded'
   }

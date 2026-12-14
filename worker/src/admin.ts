@@ -28,6 +28,7 @@ import { entitlementFor, renewalLagHours, tokensMatch } from './entitlement'
 import type { Env } from './env'
 import type { AppOptions } from './options'
 import { readOnlyProblem } from './read-only'
+import { isStoreId, listProducts, setProductName, syncProducts } from './products'
 import { recordChange } from './record'
 import { d1Store } from './store'
 import { checkoutClientReference, stripeClient } from './stripe/client'
@@ -408,6 +409,26 @@ export function adminRoutes(opts: AppOptions = {}): Hono<AdminEnv> {
       return c.json({ error: `Stripe import failed after ${imported} imported: ${errorText(err)}` }, 502)
     }
     return c.json({ imported, skipped, nextCursor: page.has_more ? (subs.at(-1)?.id ?? null) : null })
+  })
+
+  app.get('/products', async (c) => c.json({ items: await listProducts(c.env.DB) }))
+
+  app.put('/products/:store/:productId', async (c) => {
+    const store = c.req.param('store')
+    if (!isStoreId(store)) throw new BadRequest(`store must be one of ${STORE_IDS.join(', ')}`)
+    const body = await jsonBody(c)
+    const name = typeof body.name === 'string' ? body.name.trim() : ''
+    if (!name) throw new BadRequest('name must be a non-empty string')
+    await setProductName(c.env.DB, store, c.req.param('productId'), name, 'owner', now())
+    return c.body(null, 204)
+  })
+
+  app.post('/products/sync', async (c) => {
+    try {
+      return c.json(await syncProducts(c.env, opts.fetcher, now()))
+    } catch (err) {
+      return c.json({ error: `product sync failed: ${errorText(err)}` }, 502)
+    }
   })
 
   /** One page of App Store Server API notification history, each signed

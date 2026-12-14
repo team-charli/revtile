@@ -9,6 +9,7 @@
 import { notificationFor } from './copy'
 import { type DeviceRow, pushTargets, recordPushResult } from './devices'
 import type { Env } from './env'
+import { productName } from './products'
 import type { EventInput, Subscription } from './types'
 
 export const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send'
@@ -94,11 +95,6 @@ export async function deliver(
   return out
 }
 
-/** The display name a notification uses for a product. Task 4 replaces this with the products table. */
-async function nameOf(_env: Env, _store: Subscription['store'], productId: string): Promise<string> {
-  return productId
-}
-
 export async function notifyDevices(env: Env, sub: Subscription, event: EventInput, fetcher: typeof fetch = fetch): Promise<void> {
   try {
     const devices = await pushTargets(env.DB, event.type, sub.environment)
@@ -107,7 +103,7 @@ export async function notifyDevices(env: Env, sub: Subscription, event: EventInp
       type: event.type,
       store: sub.store,
       environment: sub.environment,
-      productName: await nameOf(env, sub.store, sub.productId),
+      productName: await productName(env.DB, sub.store, sub.productId),
       priceMicros: event.priceMicros,
       currency: event.currency,
     })

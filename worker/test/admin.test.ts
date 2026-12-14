@@ -19,7 +19,7 @@ type Json = Record<string, unknown>
 
 async function call(
   path: string,
-  o: { method?: 'GET' | 'POST'; body?: unknown; token?: string | null; env?: Env; opts?: AppOptions } = {},
+  o: { method?: 'GET' | 'POST' | 'PUT' | 'DELETE'; body?: unknown; token?: string | null; env?: Env; opts?: AppOptions } = {},
 ): Promise<Response> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' }
   const token = o.token === undefined ? TOKEN : o.token
@@ -60,7 +60,7 @@ beforeEach(async () => {
   await env.DB.exec('DELETE FROM events; DELETE FROM subscriptions; DELETE FROM pipe_seen;')
 })
 
-const ROUTES: { method: 'GET' | 'POST'; path: string; body?: unknown }[] = [
+const ROUTES: { method: 'GET' | 'POST' | 'PUT' | 'DELETE'; path: string; body?: unknown }[] = [
   { method: 'GET', path: '/admin/status' },
   { method: 'GET', path: '/admin/users/user-1' },
   { method: 'GET', path: '/admin/subscriptions' },
@@ -69,6 +69,9 @@ const ROUTES: { method: 'GET' | 'POST'; path: string; body?: unknown }[] = [
   { method: 'GET', path: '/admin/datasets/live' },
   { method: 'POST', path: '/admin/import/stripe', body: {} },
   { method: 'POST', path: '/admin/import/apple', body: { startDate: 0, endDate: 1 } },
+  { method: 'GET', path: '/admin/products' },
+  { method: 'PUT', path: '/admin/products/stripe/price_1', body: { name: 'Pro' } },
+  { method: 'POST', path: '/admin/products/sync', body: {} },
 ]
 
 describe('admin auth', () => {
@@ -578,5 +581,19 @@ describe('imports never push to phones', () => {
     expect(res.status).toBe(200)
     expect(((await json(res)) as Json).replayed).toBe(1)
     expect(api.calls.some((c) => c.url.includes('/push/send'))).toBe(false)
+  })
+})
+
+describe('admin products', () => {
+  beforeEach(async () => {
+    await env.DB.exec('DELETE FROM products;')
+  })
+  it('PUT sets an owner name that GET lists, and a bad store or empty name is a 400', async () => {
+    await d1Store(env.DB).applyChange(sub({ productId: 'price_1' }), ev({ payloadHash: 'prod-1' }))
+    expect((await call('/admin/products/stripe/price_1', { method: 'PUT', body: { name: 'Pro' } })).status).toBe(204)
+    const body: Json = await json(await call('/admin/products'))
+    expect(body.items).toContainEqual({ store: 'stripe', productId: 'price_1', name: 'Pro', source: 'owner' })
+    expect((await call('/admin/products/amazon/x', { method: 'PUT', body: { name: 'Pro' } })).status).toBe(400)
+    expect((await call('/admin/products/stripe/price_1', { method: 'PUT', body: { name: '  ' } })).status).toBe(400)
   })
 })

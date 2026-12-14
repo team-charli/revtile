@@ -1,6 +1,7 @@
 import { createExecutionContext, env, waitOnExecutionContext } from 'cloudflare:test'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createDevice, listDevices, setPush } from '../src/devices'
+import { setProductName } from '../src/products'
 import { EXPO_PUSH_URL } from '../src/push'
 import { recordChange } from '../src/record'
 import type { EventInput, SubscriptionInput } from '../src/types'
@@ -62,6 +63,14 @@ describe('push on recordChange', () => {
     const [d] = await listDevices(env.DB)
     expect(d?.lastPushAt).not.toBeNull()
     expect(d?.lastPushError).toBeNull()
+  })
+
+  it('uses the product display name when there is one', async () => {
+    await paired('phone', 'ExponentPushToken[a]')
+    await setProductName(env.DB, 'stripe', 'price_pro', 'Starter', 'owner', T0)
+    const api = expo(allOk)
+    await record(sub(), ev(), api.fetcher)
+    expect(api.batches[0]?.[0]?.body).toBe('Someone just started Starter (Stripe) for $51.27.')
   })
 
   it('a duplicate (same payload hash) pushes nothing', async () => {
