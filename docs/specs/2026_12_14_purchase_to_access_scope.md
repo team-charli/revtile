@@ -106,7 +106,7 @@ Developers who want **backend-only setup** or **have no app yet** stop after set
 
 **The proof uses a fixture app,** `examples/sample-app/`:
 - an Expo app with one subscription and a fake sign-in (two named test users);
-- a tiny Hono-on-Bun backend holding `ENTITLEMENT_TOKEN`, run against a Triceratops RevTile on the owner's own machine. Nothing in the proof runs on Cloudflare or on any account shared with Charli (owner, 2026-12-14).
+- a tiny Hono-on-Bun backend holding `ENTITLEMENT_TOKEN`, run against a Raptor and a Triceratops RevTile.
 
 The agent runs `/revtile app` against this fixture, and against nothing hand-wired, so the proof tests the skill as well as the code.
 
@@ -146,7 +146,7 @@ The device steps are a written runbook the agent walks with the developer. They 
    - `reference/app/storekit2_swift.md` and `reference/app/play_billing_kotlin.md` (recipes only)
 3. **Discovery script.** `scripts/app-discover.ts`, read-only: it prints platforms, sign-in, purchase library and backend guesses with evidence paths.
 4. **The ledger.** The `integration` block in `revtile.local.json`, and its lines in `revtile doctor`. `quickstart` gains the app-integration step and the backend-only / no-app choice.
-5. **The fixture app and the runbook.** The proof in §5, run on Triceratops on the owner's machine. Raptor shares the same route code, and its Worker test suite covers it; no Cloudflare deploy is part of the proof.
+5. **The fixture app and the runbook.** The proof in §5, run once on Raptor and once on Triceratops.
 6. **README.** "Your app's side" rewritten around the bound path.
 
 **Deferred, each named in the ledger as "not covered":**
@@ -186,12 +186,12 @@ The device steps are a written runbook the agent walks with the developer. They 
 - **Alternative:** leave it to the developer's backend to ask for `?environment=sandbox`. It is safer on paper, but it fails App Review unless the developer knows to do it, which defeats the point.
 
 **Decision 2. Apps with no backend.**
-- **Recommendation:** the first release requires a backend for enforced access. The agent offers to add the smallest one that fits the developer's stack (for example a Supabase Edge Function, or a route on the developer's own server).
+- **Recommendation:** the first release requires a backend for enforced access. The agent offers to add the smallest one that fits: a Supabase Edge Function, or a Cloudflare Worker route on the same account as Raptor.
 - **Alternative:** a client-callable, per-user, short-lived signed access token minted by RevTile. It trusts the device to request its own user's token, so it needs the developer's sign-in to issue a verifiable identity (a JWT RevTile can check). It's possible, but it's a second contract per sign-in provider, so it is deferred.
 
 **Decision 3. The first path to prove.**
-- **Recommendation:** iOS, Expo with expo-iap ≥ 6.7.3, with a Hono backend, against Triceratops on the owner's machine.
+- **Recommendation:** iOS, Expo with expo-iap ≥ 6.7.3, with a Hono backend, on Raptor and Triceratops.
 - **Alternative:** prove Android in the same release. It doubles the device work and needs the Play internal-testing upload the owner does by hand.
 
 **Decision 4. The fixture app's home.**
-- **Recommendation:** `examples/sample-app` in the RevTile repo, under Charli Family Corporation's developer accounts as an unlisted TestFlight-only app ("RevTile Sample"), never submitted for sale. Its RevTile runs as Triceratops on the owner's machine; no Cloudflare.
+- **Recommendation:** `examples/sample-app` in the RevTile repo, under Charli Family Corporation's developer accounts as an unlisted TestFlight-only app ("RevTile Sample"), never submitted for sale.
