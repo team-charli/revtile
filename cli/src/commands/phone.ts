@@ -1,7 +1,7 @@
 /** revtile phone: pair a phone with this RevTile (a QR code to scan with the RevTile app), then
  *  list, revoke or test paired phones. The pair URL carries the device's token: it is printed to
  *  your own terminal only, and `phone list` never shows one. */
-import { int, str } from '../args'
+import { bool, int, str } from '../args'
 import { adminFor, printJson, type Command, type Ctx } from '../command'
 import { bold, dim, fg, relTime, table } from '../format'
 import { CliError } from '../io'
@@ -69,6 +69,8 @@ async function pair(ctx: Ctx): Promise<number> {
   const pairUrl = isRecord(made) ? text(made.pairUrl) : null
   if (!id || !pairUrl) throw new CliError(`${admin.target.url} answered the pairing without an id and a pair URL.`)
   if (ctx.json) { printJson(ctx, { id, pairUrl }); return 0 }
+  // For an agent: just the link, which the user taps on the phone that has the RevTile app.
+  if (bool(args, 'link')) { io.write(`${pairUrl}\n`); return 0 }
 
   io.write(`${bold(style, `Pair "${name}"`)}: open the RevTile app and scan this, or paste the link below.\n\n`)
   for (const line of qrLines(pairUrl)) io.write(`  ${line}\n`)
@@ -124,19 +126,20 @@ async function test(ctx: Ctx, ref: string | undefined): Promise<number> {
 export const phone: Command = {
   name: 'phone',
   summary: 'pair a phone with the RevTile app (a QR code), then list, revoke or test paired phones',
-  usage: 'revtile phone [--name <name>] [--wait <seconds>] [--json] | phone list | phone revoke <id|name> | phone test [<id|name>]',
+  usage: 'revtile phone [--name <name>] [--wait <seconds>] [--json] [--link] | phone list | phone revoke <id|name> | phone test [<id|name>]',
   details: [
     'revtile phone            makes a pairing and prints it as a QR code and a link, then waits for the',
     '                         phone to register for notifications and sends it a test one.',
     '  --name <name>          what the phone is called in lists (default "phone")',
     '  --wait <seconds>       how long to wait for it to register (default 120; 0 does not wait)',
     '  --json                 { id, pairUrl } and nothing else',
+    '  --link                 only the revtile://pair link (for an agent to hand you to tap on your phone)',
     'revtile phone list       paired phones: notifications on, last seen, last push, any problem',
     'revtile phone revoke X   unpairs a phone by id or name; its key stops working at once',
     'revtile phone test [X]   a test notification to one phone, or to every phone with notifications on',
     'Needs RevTile 1.3.0 or later.',
   ].join('\n'),
-  flags: { strings: ['name', 'wait'], booleans: ['json'] },
+  flags: { strings: ['name', 'wait'], booleans: ['json', 'link'] },
   async run(ctx) {
     const [sub, ref, extra] = ctx.args.positionals
     if (extra !== undefined) throw new CliError(`Usage: ${phone.usage}`)

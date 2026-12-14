@@ -5,10 +5,12 @@
  * server you did not choose.
  */
 import { CameraView, useCameraPermissions } from 'expo-camera'
+import * as Clipboard from 'expo-clipboard'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Linking, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { Button, Small } from '../src/components/ui'
+import { AGENTS, type Agent, handoffUrl, setupPrompt } from '../src/lib/handoff'
 import { parsePairUrl, type PairTarget } from '../src/lib/pair'
 import { LINKS } from '../src/links'
 import { useRevTile } from '../src/state'
@@ -25,6 +27,7 @@ export default function Pair() {
   const [pending, setPending] = useState<PairTarget | null>(null)
   const [note, setNote] = useState<string | null>(null)
   const [busy, setBusy] = useState<null | 'demo' | 'pair'>(null)
+  const [picking, setPicking] = useState(false)
   const done = useRef(false)
 
   const go = async (target: PairTarget | 'demo') => {
@@ -40,6 +43,21 @@ export default function Pair() {
       setNote(err instanceof Error ? err.message : String(err))
     } finally {
       setBusy(null)
+    }
+  }
+
+  /** "Set up RevTile": the user's own coding agent does the setup. Prefilled where the agent documents
+   *  a link for it; otherwise the prompt goes to the clipboard and the agent opens for pasting. */
+  const handOff = async (agent: Agent) => {
+    const prompt = setupPrompt()
+    try {
+      if (agent.opens === 'paste') {
+        await Clipboard.setStringAsync(prompt)
+        setNote(`The setup prompt is copied. Paste it into ${agent.name}.`)
+      }
+      await Linking.openURL(handoffUrl(agent, prompt))
+    } catch {
+      setNote(`Couldn't open ${agent.name}. Is it installed?`)
     }
   }
 
@@ -80,7 +98,16 @@ export default function Pair() {
       <Text style={styles.how}>
         RevTile is a free, open-source subscription tracker you run on your own accounts. This app shows your RevTile's numbers and puts every sale on your lock screen.
       </Text>
-      <Button title="See the demo" disabled={busy !== null} onPress={() => void go('demo')} />
+      <Button title="Set up RevTile" disabled={busy !== null} onPress={() => setPicking((v) => !v)} />
+      {picking ? (
+        <View style={styles.agents}>
+          <Small>Your coding agent sets it all up on your own accounts. Pick the one you use:</Small>
+          {AGENTS.map((a) => (
+            <Button key={a.id} title={a.opens === 'prefill' ? a.name : `${a.name} (open and paste)`} tone="soft" onPress={() => void handOff(a)} />
+          ))}
+        </View>
+      ) : null}
+      <Button title="See the demo" tone="soft" disabled={busy !== null} onPress={() => void go('demo')} />
       {busy === 'demo' ? <ActivityIndicator color={theme.colors.green} style={{ marginBottom: 10 }} /> : null}
       <Text style={styles.how}>Have your own RevTile? On your computer, run <Text style={styles.code}>revtile phone</Text>, then scan the code it shows.</Text>
       {scanning && perm?.granted ? (
@@ -114,6 +141,7 @@ const styles = StyleSheet.create({
   how: { color: theme.colors.text, fontFamily: theme.font, fontSize: 15, marginVertical: 14, lineHeight: 22 },
   host: { color: theme.colors.green, fontFamily: theme.font, fontSize: 20, fontWeight: '700', marginBottom: 10 },
   code: { color: theme.colors.green },
+  agents: { marginBottom: 12 },
   camera: { height: 300, borderColor: theme.colors.green, borderWidth: 3, marginBottom: 12, overflow: 'hidden' },
   input: { borderColor: theme.colors.green, borderWidth: 3, color: theme.colors.text, fontFamily: theme.font, fontSize: 14, padding: 12, marginVertical: 10 },
 })

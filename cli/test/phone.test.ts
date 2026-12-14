@@ -37,6 +37,14 @@ describe('revtile phone', () => {
     expect(io.sleeps).toEqual([])
   })
 
+  it('--link prints only the pairing link, for an agent to hand to the user to tap on their phone, and does not wait', async () => {
+    const { env } = fresh()
+    const io = makeIo({ home: tempHome(), env })
+    expect(await run(['phone', '--link'], io)).toBe(0)
+    expect(io.out().trim()).toMatch(/^revtile:\/\/pair\?\S+$/)
+    expect(io.sleeps).toEqual([])
+  })
+
   it('says so and exits 1 when the phone never registers within --wait', async () => {
     const { api, env } = fresh()
     api.state.registerAfterPolls = null
