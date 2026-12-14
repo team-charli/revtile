@@ -206,6 +206,19 @@ This is for Raptor and Triceratops, where RevTile is your subscription backend. 
 
    `access` is what unlocks the app. It counts test purchases too, so TestFlight, Play testing and App Review all work; only test accounts can make those. `paying` is real money only, and is what revenue and the dashboard count.
 
+**If your backend is a Worker on the same Cloudflare account,** skip the token entirely: bind RevTile and call it directly, with no public URL in between.
+
+```jsonc
+// your Worker's wrangler.jsonc
+"services": [{ "binding": "REVTILE", "service": "revtile", "entrypoint": "RevTile" }]
+```
+
+```ts
+const { appAccountToken } = await env.REVTILE.accountToken(userId)
+const verified = await env.REVTILE.verifyApple(signedTransaction, userId)  // { status, body }
+const { access } = await env.REVTILE.entitlement(userId)
+```
+
 The store notifications you set up keep every subscription current: renewals, cancellations, refunds and expiries change the answer without the app doing anything. A verify call from the device itself (no token) still records the purchase, but only the store's own account token can tie it to a user.
 
 ## The paying rule

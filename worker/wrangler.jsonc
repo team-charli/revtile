@@ -4,7 +4,7 @@
   // The D1 database has no id on purpose: the first `wrangler deploy` (or the
   // Deploy to Cloudflare button) creates it on your account.
   "name": "revtile",
-  "main": "src/index.ts",
+  "main": "src/entry.ts",
   "compatibility_date": "2026-03-01",
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
