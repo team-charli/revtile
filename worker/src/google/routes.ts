@@ -162,6 +162,7 @@ export function googleRoutes(opts: AppOptions): Hono<{ Bindings: Env }> {
       duplicate = result ? result.duplicate : true
     }
     if (!subscription) return c.json({ error: 'purchase not recorded' }, 500)
+    if (subscription.userId === null && claimedUser) subscription = (await d1Store(c.env.DB).attachUser('google_play', token, claimedUser)) ?? subscription
     const acknowledged = await ensureAcknowledged(c.env, play, token, fetcher)
     return c.json({
       paying: isPaying(subscription, now()),

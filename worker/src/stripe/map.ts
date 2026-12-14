@@ -136,6 +136,13 @@ function updatedType(sub: Stripe.Subscription, previous: Partial<Stripe.Subscrip
   return null
 }
 
+/** The first cycle invoice after a trial: its period starts where the trial ended. */
+function isTrialEndInvoice(invoice: Stripe.Invoice, sub: Stripe.Subscription): boolean {
+  if (!sub.trial_end) return false
+  const starts = [invoice.period_start, ...(invoice.lines?.data ?? []).map((l) => l.period?.start)].filter((v): v is number => typeof v === 'number')
+  return starts.some((t) => Math.abs(t - sub.trial_end!) <= 60)
+}
+
 export interface StripeChangeHints {
   /** A user id found outside the event (a Checkout Session's client_reference_id). */
   userId?: string | null
@@ -157,10 +164,14 @@ export function stripeChange(
   let hint = hints.userId
   if (event.type === 'checkout.session.completed') hint = hint ?? event.data.object.client_reference_id
   const sub = subscriptionInput(subscription, event.livemode, userIdOf(subscription, hint))
-  const ledger = (type: EventType, priceMicros: number | null = sub.priceMicros, currency: string | null = sub.currency) => ({
+  const ledger = (type: EventType, priceMicros: number | null = sub.priceMicros, currency: string | null = sub.currency, hash: string = payloadHash) => ({
     sub,
-    event: { store: 'stripe' as const, storeRef: sub.storeRef, type, storeType: event.type, occurredAt, priceMicros, currency, payloadHash },
+    event: { store: 'stripe' as const, storeRef: sub.storeRef, type, storeType: event.type, occurredAt, priceMicros, currency, payloadHash: hash },
   })
+  // A trial that ends in payment arrives twice (the subscription turning
+  // trialing to active, and its first cycle invoice paid), in either order.
+  // Both carry one key, so the conversion lands once, whichever comes first.
+  const conversionKey = subscription.trial_end ? `stripe:converted:${subscription.id}:${subscription.trial_end}` : payloadHash
 
   switch (event.type) {
     case 'customer.subscription.created':
@@ -169,6 +180,7 @@ export function stripeChange(
 
     case 'customer.subscription.updated': {
       const type = updatedType(subscription, event.data.previous_attributes)
+      if (type === 'converted') return ledger('converted', sub.priceMicros, sub.currency, conversionKey)
       return type ? ledger(type) : null
     }
 
@@ -179,7 +191,9 @@ export function stripeChange(
       const invoice = event.data.object
       if (invoice.billing_reason !== 'subscription_cycle') return null
       const currency = invoice.currency.toUpperCase()
-      return ledger('renewed', minorToMicros(invoice.amount_paid, currency), currency)
+      const paid = minorToMicros(invoice.amount_paid, currency)
+      if (isTrialEndInvoice(invoice, subscription)) return ledger('converted', paid, currency, conversionKey)
+      return ledger('renewed', paid, currency)
     }
 
     case 'invoice.payment_failed':

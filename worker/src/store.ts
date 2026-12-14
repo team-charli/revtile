@@ -7,6 +7,9 @@ export interface RevtileStore {
    *  nothing and returns `duplicate: true` with the row as it stands. */
   applyChange(sub: SubscriptionInput, event: EventInput): Promise<{ subscription: Subscription; duplicate: boolean }>
   bySubscriptionRef(store: StoreId, storeRef: string): Promise<Subscription | null>
+  /** Gives a row with no user its user, and never overwrites one. No ledger
+   *  event: learning who bought is not a change in the subscription. */
+  attachUser(store: StoreId, storeRef: string, userId: string): Promise<Subscription | null>
   forUser(userId: string): Promise<Subscription[]>
   /** Rows still counted as live whose period (or grace) ended more than the
    *  store's allowance ago with no renewal: what the daily reconcile re-reads. */
@@ -83,13 +86,22 @@ export function d1Store(db: D1Database): RevtileStore {
     return row ? fromRow(row) : null
   }
 
+  async function attachUser(store: StoreId, storeRef: string, userId: string): Promise<Subscription | null> {
+    await db.prepare('UPDATE subscriptions SET user_id = ?, updated_at = ? WHERE store = ? AND store_ref = ? AND user_id IS NULL').bind(userId, isoUtc(Date.now()), store, storeRef).run()
+    return bySubscriptionRef(store, storeRef)
+  }
+
   return {
     bySubscriptionRef,
+    attachUser,
 
     async applyChange(input, event) {
       const existing = await bySubscriptionRef(input.store, input.storeRef)
       const seen = await db.prepare('SELECT 1 AS hit FROM events WHERE payload_hash = ?').bind(event.payloadHash).first()
-      if (seen && existing) return { subscription: existing, duplicate: true }
+      if (seen && existing) {
+        const subscription = existing.userId === null && input.userId ? ((await attachUser(input.store, input.storeRef, input.userId)) ?? existing) : existing
+        return { subscription, duplicate: true }
+      }
 
       const now = isoUtc(Date.now())
       const m = merge(existing, input)

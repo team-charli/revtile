@@ -78,3 +78,24 @@ describe('sha256Hex', () => {
     expect(await sha256Hex('abc')).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad')
   })
 })
+
+describe('d1Store.attachUser', () => {
+  beforeEach(async () => {
+    await env.DB.exec('DELETE FROM events; DELETE FROM subscriptions;')
+  })
+  it('gives an unattributed row its user once, and never overwrites', async () => {
+    const store = d1Store(env.DB)
+    await store.applyChange(sub({ userId: null }), ev())
+    expect((await store.attachUser('stripe', 'sub_A', 'user-7'))?.userId).toBe('user-7')
+    expect((await store.attachUser('stripe', 'sub_A', 'user-8'))?.userId).toBe('user-7')
+    const n = await env.DB.prepare('SELECT count(*) AS n FROM events').first<{ n: number }>()
+    expect(n?.n).toBe(1)
+  })
+  it('fills the user on a resent notification that carries one', async () => {
+    const store = d1Store(env.DB)
+    await store.applyChange(sub({ userId: null }), ev())
+    const again = await store.applyChange(sub({ userId: 'user-3' }), ev())
+    expect(again.duplicate).toBe(true)
+    expect(again.subscription.userId).toBe('user-3')
+  })
+})

@@ -279,6 +279,19 @@ describe('POST /stripe/webhook: invoices and charges', () => {
     expect(evs[1]).toMatchObject({ store_type: 'invoice.paid', price_micros: 49_990_000, currency: 'USD' })
   })
 
+  it('records a trial ending in payment as one conversion, whichever message arrives first', async () => {
+    for (const order of ['update-first', 'invoice-first'] as const) {
+      await env.DB.exec('DELETE FROM events; DELETE FROM subscriptions;')
+      await send(event('customer.subscription.created', subscription({ status: 'trialing', trial_end: T1 })))
+      const converted = subscription({ status: 'active', trial_end: T1 }, { current_period_start: T1, current_period_end: T2 })
+      const api = stripeApi({ '/v1/subscriptions/sub_1': converted })
+      const update = () => send(event('customer.subscription.updated', converted, { previous: { status: 'trialing' } }))
+      const paid = () => send(event('invoice.paid', invoice({ period_start: T1 })), api)
+      if (order === 'update-first') { await update(); await paid() } else { await paid(); await update() }
+      expect((await events()).map((e) => e.type)).toEqual(['trial_started', 'converted'])
+    }
+  })
+
   it('reads the subscription off an invoice in API versions before 2025-03-31', async () => {
     const api = stripeApi({ '/v1/subscriptions/sub_1': subscription(), '/v1/checkout/sessions': noSessions })
     await send(event('invoice.paid', invoice({ subscription: 'sub_1', parent: undefined })), api)

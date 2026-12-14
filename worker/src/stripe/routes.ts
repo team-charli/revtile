@@ -87,9 +87,8 @@ export async function handleStripeEvent(
       // the live subscription; a second start would count one subscriber twice.
       const existing = await store.bySubscriptionRef('stripe', subscription.id)
       if (existing) {
-        if (existing.userId === null && subscription.metadata?.['user_id']) {
-          console.warn(`revtile: ${subscription.id} already recorded without a user; metadata.user_id not applied`)
-        }
+        const metaUser = subscription.metadata?.['user_id']
+        if (existing.userId === null && metaUser) await store.attachUser('stripe', subscription.id, metaUser)
         return 'ignored'
       }
       return record(subscription, await userHint(subscription))
@@ -109,9 +108,7 @@ export async function handleStripeEvent(
       if (existing) {
         // The start is already in the ledger; the user id was looked up from
         // this session when the row was written.
-        if (existing.userId === null) {
-          console.warn(`revtile: ${subscriptionId} recorded without a user before its Checkout Session; client_reference_id not applied`)
-        }
+        if (existing.userId === null) await store.attachUser('stripe', subscriptionId, session.client_reference_id)
         return 'ignored'
       }
       return record(await subscriptionFrom(session.subscription))
