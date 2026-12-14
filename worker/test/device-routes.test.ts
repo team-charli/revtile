@@ -13,8 +13,8 @@ const adminEnv: Env = { ...env, ADMIN_TOKEN: ADMIN, REVTILE_URL: 'https://rt.exa
 const HOUR = 3_600_000
 type Json = Record<string, unknown>
 
-async function call(path: string, o: { method?: string; body?: unknown; token?: string | null; env?: Env; opts?: AppOptions } = {}): Promise<Response> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+async function call(path: string, o: { method?: string; body?: unknown; token?: string | null; env?: Env; opts?: AppOptions; headers?: Record<string, string> } = {}): Promise<Response> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', ...o.headers }
   if (o.token) headers.Authorization = `Bearer ${o.token}`
   const init: RequestInit = { method: o.method ?? 'GET', headers }
   if (o.body !== undefined) init.body = JSON.stringify(o.body)
@@ -106,6 +106,60 @@ describe('device routes', () => {
     await env.DB.prepare("INSERT INTO products (store, product_id, display_name, source, updated_at) VALUES ('stripe', 'price_pro', 'Pro', 'store', 'x')").run()
     const body = await json(await call('/device/events', { token: d.token }))
     expect((body.items as { productName: string | null }[])[0]?.productName).toBe('Pro')
+  })
+
+  it('a refused address gets 429 before its token is even looked up, and a good token is counted per device too', async () => {
+    const d = await device()
+    const keys: string[] = []
+    const counting: Env = { ...adminEnv, DEVICE_LIMITER: { limit: async ({ key }) => { keys.push(key); return { success: true } } } }
+    const ok = await call('/device/status', { token: d.token, env: counting, headers: { 'CF-Connecting-IP': '203.0.113.7' } })
+    expect(ok.status).toBe(200)
+    expect(keys).toEqual(['addr:203.0.113.7', `dev:${d.id}`])
+    keys.length = 0
+    await call('/device/status', { token: 'not-a-token', env: counting, headers: { 'CF-Connecting-IP': '203.0.113.7' } })
+    expect(keys).toEqual(['addr:203.0.113.7'])
+
+    const refused: Env = { ...adminEnv, DEVICE_LIMITER: { limit: async () => ({ success: false }) } }
+    const res = await call('/device/status', { token: d.token, env: refused })
+    expect(res.status).toBe(429)
+    expect(res.headers.get('Retry-After')).toBe('60')
+    expect((await listDevices(env.DB)).find((x) => x.id === d.id)?.lastSeenAt).toBeTruthy()
+  })
+
+  it('without the binding a built-in limit still holds: 60 a minute from one address, then 429', async () => {
+    // One app, as a Worker isolate keeps one.
+    const app = createApp()
+    const statuses: number[] = []
+    for (let i = 0; i < 61; i++) {
+      const res = await app.request('https://revtile.test/device/status', { headers: { Authorization: 'Bearer nope', 'CF-Connecting-IP': '198.51.100.61' } }, adminEnv, createExecutionContext())
+      statuses.push(res.status)
+    }
+    expect(statuses.slice(0, 60).every((s) => s === 401)).toBe(true)
+    expect(statuses[60]).toBe(429)
+  })
+
+  it('with the binding present, the in-memory limit still applies: a binding that never refuses cannot let a flood through', async () => {
+    const lax: Env = { ...adminEnv, DEVICE_LIMITER: { limit: async () => ({ success: true }) } }
+    const app = createApp()
+    const statuses: number[] = []
+    for (let i = 0; i < 61; i++) {
+      const res = await app.request('https://revtile.test/device/status', { headers: { Authorization: 'Bearer nope', 'CF-Connecting-IP': '198.51.100.62' } }, lax, createExecutionContext())
+      statuses.push(res.status)
+    }
+    expect(statuses[59]).toBe(401)
+    expect(statuses[60]).toBe(429)
+  })
+
+  it('a client-sent address header is ignored on Cloudflare; only Triceratops sets and trusts it', async () => {
+    const keys: string[] = []
+    const counting = (mode?: string): Env => ({ ...adminEnv, ...(mode ? { REVTILE_MODE: mode } : {}), DEVICE_LIMITER: { limit: async ({ key }) => { keys.push(key); return { success: true } } } })
+    await call('/device/status', { token: 'nope', env: counting(), headers: { 'x-revtile-client-address': '10.0.0.1' } })
+    await call('/device/status', { token: 'nope', env: counting('triceratops'), headers: { 'x-revtile-client-address': '10.0.0.1' } })
+    expect(keys).toEqual(['addr:unknown', 'addr:10.0.0.1'])
+  })
+
+  it('there is no demo pairing route any more', async () => {
+    expect((await call('/demo/pair', { method: 'POST' })).status).toBe(404)
   })
 
   it('/device/users/:id answers like the admin route', async () => {

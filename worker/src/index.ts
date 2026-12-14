@@ -1,7 +1,6 @@
 import { Hono } from 'hono'
 import { adminRoutes } from './admin'
 import { appleRoutes } from './apple/routes'
-import { demoRoutes } from './demo'
 import { deviceRoutes } from './device-routes'
 import { entitlementFor, renewalLagHours, tokensMatch } from './entitlement'
 import type { Env } from './env'
@@ -27,7 +26,6 @@ export function createApp(opts: AppOptions = {}): Hono<{ Bindings: Env }> {
 
   app.route('/admin', adminRoutes(opts))
   app.route('/device', deviceRoutes(opts))
-  app.route('/demo', demoRoutes(opts))
   app.route('/apple', appleRoutes(opts))
   app.route('/google', googleRoutes(opts))
   app.route('/stripe', stripeRoutes(opts))

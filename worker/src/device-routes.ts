@@ -3,13 +3,15 @@
  * was paired (Authorization: Bearer <token>). Read-only, except the device's own
  * row: its push registration, a test notification, and unpairing itself. Every
  * call stamps last_seen_at. An unknown or revoked token answers 401, and the app
- * then goes back to its pair screen.
+ * then goes back to its pair screen. Every call is rate limited (limit.ts): per address before the
+ * token is looked up, then per device; over the limit it answers 429 with Retry-After.
  */
 import { type Context, Hono } from 'hono'
 import { BadRequest, EVENT_SELECT, eventOf, errorText, jsonBody, limitOf, liveAnswer, sharedDatasets, userAnswer, type EventRow } from './admin'
 import { bookedFor } from './booked'
 import { type DeviceRow, deleteDevice, deviceForToken, isEventType, setPush } from './devices'
 import type { Env } from './env'
+import { clientAddress, DEVICE_LIMIT, deviceLimiter, memoryLimiter, RETRY_AFTER_S } from './limit'
 import type { AppOptions } from './options'
 import { sendTest } from './push'
 import type { Environment } from './types'
@@ -26,9 +28,18 @@ export function deviceRoutes(opts: AppOptions = {}): Hono<DeviceEnv> {
   const now = opts.now ?? Date.now
   const datasets = opts.datasetSql ?? sharedDatasets()
 
+  const fallback = memoryLimiter(DEVICE_LIMIT)
+  const slowDown = (c: Context) => {
+    c.header('Retry-After', String(RETRY_AFTER_S))
+    return c.json({ error: 'too many requests; try again in a minute' }, 429)
+  }
+
   app.use('*', async (c, next) => {
+    const limiter = deviceLimiter(c.env, fallback)
+    if (!(await limiter.limit({ key: `addr:${clientAddress(c)}` })).success) return slowDown(c)
     const device = await deviceForToken(c.env.DB, bearer(c), now())
     if (!device) return c.json({ error: 'unauthorized' }, 401)
+    if (!(await limiter.limit({ key: `dev:${device.id}` })).success) return slowDown(c)
     c.set('device', device)
     await next()
   })

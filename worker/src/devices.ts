@@ -1,6 +1,6 @@
 /**
- * Paired phones. A device is created by POST /admin/devices (or /demo/pair on
- * the proof server) and gets a random token, shown once; only its sha256 is
+ * Paired phones. A device is created by POST /admin/devices and gets a random
+ * token, shown once; only its sha256 is
  * stored. The app calls the /device routes with that token, registers its Expo
  * push token there, and chooses which event types reach its lock screen.
  */
@@ -147,23 +147,4 @@ export async function recordPushResult(
   }
   const clear = r.clearToken ? ', push_token = NULL' : ''
   await db.prepare(`UPDATE devices SET last_push_error = ?${clear} WHERE id = ?`).bind(r.error, id).run()
-}
-
-/** Removes demo devices idle longer than idleDays, then the least recently seen demo devices past
- *  the cap (so a reviewer in the middle of a session is the last to go). Never an owner's device. */
-export async function sweepDemo(db: D1Database, now: number, o: { idleDays: number; cap: number }): Promise<number> {
-  const cutoff = isoUtc(now - o.idleDays * 86_400_000)
-  const idle = await db
-    .prepare('DELETE FROM devices WHERE demo = 1 AND COALESCE(last_seen_at, created_at) < ?')
-    .bind(cutoff)
-    .run()
-  const over = await db
-    .prepare(
-      `DELETE FROM devices WHERE demo = 1 AND id IN (
-         SELECT id FROM devices WHERE demo = 1 ORDER BY COALESCE(last_seen_at, created_at) DESC, id DESC LIMIT -1 OFFSET ?
-       )`,
-    )
-    .bind(o.cap)
-    .run()
-  return (idle.meta.changes ?? 0) + (over.meta.changes ?? 0)
 }

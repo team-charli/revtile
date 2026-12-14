@@ -184,6 +184,17 @@ describe('the Bun server', () => {
     expect(pushed).toEqual([[{ to: 'ExponentPushToken[bun]', title: 'New subscriber 🦖', body: 'Someone just started Starter (Stripe) for $59.99.', sound: 'default' }]])
   })
 
+  it('rate limits /device/* by the real client address: a spoofed address header changes nothing', async () => {
+    const s = await boot()
+    const statuses: number[] = []
+    for (let i = 0; i < 61; i++) {
+      const res = await fetch(`${s.url}/device/status`, { headers: { Authorization: 'Bearer nope', 'x-revtile-client-address': `10.0.0.${i}` } })
+      statuses.push(res.status)
+    }
+    expect(statuses.slice(0, 60).every((x) => x === 401)).toBe(true)
+    expect(statuses[60]).toBe(429)
+  })
+
   it('mounts the dashboard routes at /dashboard/', async () => {
     const s = await boot()
     expect((await fetch(`${s.url}/dashboard/`)).status).toBe(401)

@@ -13,6 +13,7 @@ import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createApp } from '../../worker/src/index'
+import { CLIENT_ADDRESS_HEADER } from '../../worker/src/limit'
 import type { AppOptions } from '../../worker/src/options'
 import { reconcile, type ReconcileDeps, type ReconcileResult } from '../../worker/src/reconcile'
 import { d1Store } from '../../worker/src/store'
@@ -130,7 +131,13 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
 
   const server = Bun.serve({
     port: options.port ?? (p.PORT?.trim() ? Number(p.PORT) : DEFAULT_PORT),
-    fetch: (request) => app.fetch(request, env, ctx),
+    // The rate limit on /device/* keys on the client's address: this process sets the header
+    // itself, from the socket, and overwrites any a client sent.
+    fetch: (request, srv) => {
+      const headers = new Headers(request.headers)
+      headers.set(CLIENT_ADDRESS_HEADER, srv.requestIP(request)?.address ?? 'unknown')
+      return app.fetch(new Request(request, { headers }), env, ctx)
+    },
   })
 
   let runs = 0
