@@ -1,5 +1,6 @@
 /** revtile quickstart: a prompt to paste into an agent. No server, no login needed. */
 import { describe, expect, it } from 'bun:test'
+import { quickstartPrompt } from '../src/commands/quickstart'
 import { run } from '../src/main'
 import { makeIo, tempHome } from './helpers'
 
@@ -10,6 +11,12 @@ const go = async (argv: string[]) => {
 }
 
 describe('revtile quickstart', () => {
+  it('tells the agent that wd (whatever dude) takes the recommended default, in every mode', () => {
+    for (const mode of [null, 'raptor', 'triceratops', 'brontosaurus'] as const) {
+      expect(quickstartPrompt(mode)).toMatch(/"wd" \(whatever dude\), choose the recommended default/)
+    }
+  })
+
   it('says to paste the prompt into an agent, then prints the prompt', async () => {
     const { code, out } = await go([])
     expect(code).toBe(0)

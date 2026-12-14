@@ -21,6 +21,9 @@ When `revtile` is installed and logged in (`revtile login <worker or server URL>
 
 ## Rules
 
+- **Never harder than RevenueCat.** The developer should not need to learn subscription plumbing: sandboxes, account tokens, verification routes and store notification formats are this skill's job, never theirs. Ask only what nobody but them can answer (which stores they sell on, a key only they can create), do everything else, and say each step in one line as it runs.
+- **`wd` ("whatever dude") answers any question.** When the developer replies `wd` (or "whatever", "you pick", "default") to anything, take the recommended default, say in one line what you chose, and keep going. Every question you ask names its default, so `wd` always has one. Never ask the same thing twice after a `wd`.
+
 - **Secrets never pass through argv, stdout or files in the repo.** Each goes to `wrangler secret put` by its stdin (`scripts/lib/args.ts putWorkerSecret`), or the developer types it into wrangler themselves. Never echo one back. Never write one into `revtile.local.json`, the dashboard, or a commit.
 - **Ask before any outward action** the developer has not asked for: creating a Stripe webhook, creating Pub/Sub resources, deploying. Each is named in one line before it runs. Setup's own steps are what the developer asked for when they ran `/revtile setup`; say each step as it runs.
 - **Never a silent zero.** If a store is off, say "off", not 0.
