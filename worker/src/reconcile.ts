@@ -102,7 +102,9 @@ async function reread(env: Env, store: RevtileStore, row: Subscription, deps: Re
  *  and check that each store's notification pipe still exists. */
 export async function reconcile(env: Env, store: RevtileStore, deps: ReconcileDeps = {}): Promise<ReconcileResult> {
   const full = { ...deps, fetcher: deps.fetcher ?? fetch, now: deps.now ?? Date.now }
-  const ctx = deps.ctx ?? { waitUntil: () => {} }
+  // Without a caller's context, background work (the PostHog mirror, pushes) is awaited here before returning.
+  const pending: Promise<unknown>[] = []
+  const ctx = deps.ctx ?? { waitUntil: (p: Promise<unknown>) => { pending.push(p) } }
   const stale = await store.staleActive(isoUtc(full.now()), ALLOWANCE_HOURS)
   let changed = 0
   let failed = 0
@@ -117,7 +119,9 @@ export async function reconcile(env: Env, store: RevtileStore, deps: ReconcileDe
       console.warn(`revtile: reconcile could not re-read ${row.store}:${row.storeRef}`, err)
     }
   }
-  return { checked: stale.length, changed, failed, pipes: await pipes(env, full.fetcher) }
+  const pipeStates = await pipes(env, full.fetcher)
+  await Promise.allSettled(pending)
+  return { checked: stale.length, changed, failed, pipes: pipeStates }
 }
 
 async function pipes(env: Env, fetcher: typeof fetch): Promise<Record<StoreId, PipeVerdict>> {

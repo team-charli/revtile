@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { DEFAULT_RENEWAL_LAG_HOURS } from '../src/entitlement'
 import type { Env } from '../src/env'
 import { ALLOWANCE_HOURS, reconcile } from '../src/reconcile'
+import { createDevice, setPush } from '../src/devices'
 import { d1Store } from '../src/store'
 import type { SubscriptionInput } from '../src/types'
 
@@ -103,5 +104,29 @@ describe('reconcile', () => {
     }) as typeof fetch
     const result = await reconcile(googleEnv, d1Store(env.DB), { now: () => NOW, fetcher })
     expect(result.pipes.google_play).toBe('missing')
+  })
+})
+
+describe('reconcile pushes', () => {
+  it('a renewal the reconcile records is a real sale and reaches paired phones', async () => {
+    await env.DB.exec('DELETE FROM events; DELETE FROM subscriptions; DELETE FROM devices;')
+    const { id } = await createDevice(env.DB, { name: 'phone' }, NOW)
+    await setPush(env.DB, id, { pushToken: 'ExponentPushToken[r]', notifyTypes: ['renewed'], includeSandbox: false })
+    const store = d1Store(env.DB)
+    await store.applyChange(row(), { store: 'stripe', storeRef: 'sub_1', type: 'started', storeType: 't', occurredAt: iso(NOW - 31 * 86_400_000), priceMicros: 59_990_000, currency: 'USD', payloadHash: 'p0' })
+    const pushed: unknown[] = []
+    const stripe = api({ '/v1/subscriptions/sub_1': stripeLive(NOW + 29 * 86_400_000), '/v1/webhook_endpoints': endpoints })
+    const fetcher: typeof fetch = async (input, init) => {
+      const url = input instanceof Request ? input.url : String(input)
+      if (url.includes('/push/send')) {
+        pushed.push(JSON.parse(String(init?.body)))
+        return Response.json({ data: [{ status: 'ok', id: 't' }] })
+      }
+      return stripe(input, init)
+    }
+    const waits: Promise<unknown>[] = []
+    await reconcile(stripeEnv, store, { now: () => NOW, fetcher, ctx: { waitUntil: (p) => { waits.push(p) } } })
+    await Promise.all(waits)
+    expect(pushed).toEqual([[expect.objectContaining({ to: 'ExponentPushToken[r]', title: 'Renewal 🦖' })]])
   })
 })

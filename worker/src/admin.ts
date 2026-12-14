@@ -400,7 +400,7 @@ export function adminRoutes(opts: AppOptions = {}): Hono<AdminEnv> {
           priceMicros: input.priceMicros,
           currency: input.currency,
           payloadHash: `import:stripe:${s.id}`,
-        }, opts.fetcher)
+        }, opts.fetcher, { notify: false })
         if (result.duplicate) skipped++
         else imported++
       }
@@ -439,6 +439,7 @@ export function adminRoutes(opts: AppOptions = {}): Hono<AdminEnv> {
         fetcher: opts.fetcher,
         now,
         markPipeSeen: false,
+        notify: false,
       })
       if (outcome.kind === 'recorded' && !outcome.duplicate) replayed++
       else skipped++

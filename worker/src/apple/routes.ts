@@ -74,6 +74,8 @@ export interface ProcessAppleOptions extends Pick<AppOptions, 'appleTrustAnchorD
   /** Note the Apple pipe as seen (default true). A replay of Apple's
    *  notification history passes false: it proves nothing about delivery. */
   markPipeSeen?: boolean
+  /** Push the change to paired phones (default true). A history replay passes false: a backfill is not a sale. */
+  notify?: boolean
 }
 
 /** One App Store Server Notification V2 `signedPayload`, verified and recorded:
@@ -149,7 +151,7 @@ export async function processAppleNotification(
     console.log(`revtile: Apple ${kind} changes nothing RevTile records`)
     return { kind: 'nothing' }
   }
-  const result = await recordChange(env, ctx, change.sub, change.event, opts.fetcher)
+  const result = await recordChange(env, ctx, change.sub, change.event, opts.fetcher, { notify: opts.notify !== false })
   return { kind: 'recorded', duplicate: result.duplicate }
 }
 

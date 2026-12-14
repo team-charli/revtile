@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { Env } from '../src/env'
 import { createApp } from '../src/index'
 import type { AppOptions } from '../src/options'
+import { createDevice, setPush } from '../src/devices'
 import { d1Store } from '../src/store'
 import { isoUtc, type EventInput, type SubscriptionInput } from '../src/types'
 import { derFromB64 } from './fixtures/apple-certs'
@@ -546,5 +547,36 @@ describe('POST /admin/import/apple', () => {
     expect(off.status).toBe(400)
     const failing = await call('/admin/import/apple', { method: 'POST', body: { startDate: START, endDate: END, paginationToken: 'gone' }, env: e, opts: opts(api.fetcher) })
     expect(failing.status).toBe(502)
+  })
+})
+
+// --- imports never push ----------------------------------------------------------
+
+describe('imports never push to phones', () => {
+  async function pairedPhone(): Promise<void> {
+    await env.DB.exec('DELETE FROM devices;')
+    const { id } = await createDevice(env.DB, { name: 'phone' }, Date.now())
+    await setPush(env.DB, id, { pushToken: 'ExponentPushToken[x]', notifyTypes: ['started', 'trial_started', 'renewed', 'converted', 'refunded'], includeSandbox: true })
+  }
+
+  it('a Stripe import records rows and sends nothing to Expo', async () => {
+    await pairedPhone()
+    const stripeEnv: Env = { ...adminEnv, STRIPE_SECRET_KEY: 'sk_test_x', STRIPE_WEBHOOK_SECRET: 'whsec_x' }
+    const api = stripeList([[stripeSub('sub_push_1', { metadata: { user_id: 'user-9' } })]])
+    const res = await call('/admin/import/stripe', { method: 'POST', body: {}, env: stripeEnv, opts: { fetcher: api.fetcher } })
+    expect(res.status).toBe(200)
+    expect(((await json(res)) as Json).imported).toBe(1)
+    expect(api.calls.some((c) => c.includes('/push/send'))).toBe(false)
+  })
+
+  it('an Apple import replays history and sends nothing to Expo', async () => {
+    await pairedPhone()
+    const e = await appleApiEnv()
+    const a = await subscribed('2000000077')
+    const api = appleHistory({ '': { payloads: [a], next: null } })
+    const res = await call('/admin/import/apple', { method: 'POST', body: { startDate: '2026-11-14T00:00:00Z', endDate: '2026-12-14T00:00:00Z' }, env: e, opts: { appleTrustAnchorDer: ROOT, now: () => NOW, fetcher: api.fetcher } })
+    expect(res.status).toBe(200)
+    expect(((await json(res)) as Json).replayed).toBe(1)
+    expect(api.calls.some((c) => c.url.includes('/push/send'))).toBe(false)
   })
 })

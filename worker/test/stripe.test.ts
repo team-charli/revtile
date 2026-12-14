@@ -3,6 +3,7 @@ import Stripe from 'stripe'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Env } from '../src/env'
 import { createApp } from '../src/index'
+import { createDevice, listDevices, setPush } from '../src/devices'
 import { webhookEndpointStatus } from '../src/stripe/client'
 import { minorToMicros } from '../src/stripe/map'
 
@@ -460,5 +461,20 @@ describe('webhookEndpointStatus', () => {
   })
   it('is error when Stripe cannot be read', async () => {
     expect(await webhookEndpointStatus(stripeEnv, 'https://rt.test', stripeApi().fetcher)).toBe('error')
+  })
+})
+
+describe('POST /stripe/webhook: phones', () => {
+  it('answers 200 and records the change when Expo answers 503, with the error on the device', async () => {
+    await env.DB.exec('DELETE FROM events; DELETE FROM subscriptions; DELETE FROM devices;')
+    const { id } = await createDevice(env.DB, { name: 'phone' }, Date.now())
+    await setPush(env.DB, id, { pushToken: 'ExponentPushToken[s]', notifyTypes: ['started'], includeSandbox: false })
+    const api = stripeApi({ '/v1/checkout/sessions': noSessions, '/--/api/v2/push/send': 503 })
+    const res = await send(event('customer.subscription.created', subscription({ metadata: { user_id: 'user-p' } })), api)
+    expect(res.status).toBe(200)
+    expect(await rows()).toHaveLength(1)
+    expect(api.calls).toContain('/--/api/v2/push/send')
+    const [d] = await listDevices(env.DB)
+    expect(d?.lastPushError).toContain('503')
   })
 })
