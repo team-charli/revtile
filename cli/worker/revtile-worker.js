@@ -11707,7 +11707,7 @@ async function deliver(env, devices, message, fetcher, now = Date.now) {
   const targets = devices.filter((d) => d.pushToken !== null && d.pushToken !== "");
   for (let i = 0; i < targets.length; i += BATCH) {
     const slice = targets.slice(i, i + BATCH);
-    const tickets = await sendBatch(slice.map((d) => ({ to: d.pushToken, ...message, sound: "default" })), fetcher);
+    const tickets = await sendBatch(slice.map((d) => ({ to: d.pushToken, ...message, sound: "default", data: { revtileDevice: d.id } })), fetcher);
     for (const [j, d] of slice.entries()) {
       const t = tickets[j] ?? { status: "error", message: "Expo answered no ticket for this device", error: null };
       out.push(t);
@@ -13355,8 +13355,11 @@ function deviceRoutes(opts = {}) {
   });
   app2.post("/test", async (c) => c.json(await sendTest(c.env, c.get("device"), opts.fetcher)));
   app2.post("/delivered", async (c) => {
-    await c.env.DB.prepare("UPDATE devices SET last_delivered_at = ? WHERE id = ?").bind(isoUtc(now()), c.get("device").id).run();
-    return c.json({ ok: true });
+    const body = await jsonBody(c);
+    const id = c.get("device").id;
+    if (body.device !== id) return c.json({ ok: true, recorded: false });
+    await c.env.DB.prepare("UPDATE devices SET last_delivered_at = ? WHERE id = ?").bind(isoUtc(now()), id).run();
+    return c.json({ ok: true, recorded: true });
   });
   app2.delete("/", async (c) => {
     await deleteDevice(c.env.DB, c.get("device").id);

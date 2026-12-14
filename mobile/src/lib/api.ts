@@ -166,7 +166,14 @@ export class DeviceApi {
   async unpair(): Promise<void> {
     await this.call('DELETE', '/device')
   }
+
+  /** Tells the server a notification reached this phone: `device` is the id the push carried. The
+   *  server records it only when the id is its own, so a phone paired with several asks each. */
+  async delivered(device: string): Promise<boolean> {
+    const o = await (await this.call('POST', '/device/delivered', { device })).json() as { recorded?: unknown }
+    return o.recorded === true
+  }
 }
 
 /** What the screens call: a paired server (DeviceApi) or the built-in demo (DemoApi). */
-export type RevTileApi = Pick<DeviceApi, 'status' | 'events' | 'user' | 'setPush' | 'test' | 'unpair'>
+export type RevTileApi = Pick<DeviceApi, 'status' | 'events' | 'user' | 'setPush' | 'test' | 'unpair' | 'delivered'>

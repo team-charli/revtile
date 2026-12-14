@@ -157,6 +157,50 @@ describe('revtile doctor', () => {
     } finally { ok.stop() }
   })
 
+  it('prints setup\'s checklist from what RevTile has seen, each unfinished item with its next step', async () => {
+    const io = makeIo({ home: tempHome(), env: env() })
+    await run(['doctor'], io)
+    const out = plain(io.out())
+    expect(out).toMatch(/Setup, from what RevTile has seen/)
+    expect(out).toMatch(/✓ server\s+answering, RevTile 1\.3\.0, Raptor Mode/)
+    expect(out).toMatch(/… your app\s+not yet: your server has asked for no account token/)
+    expect(out).toMatch(/… purchase\s+not proven yet: no purchase has reached RevTile/)
+    expect(out).toMatch(/… phone\s+paired; a test notification was sent, and no phone has said it arrived/)
+  })
+
+  it('names each proof by what it proves: sandbox access is not a real customer, and a phone that confirmed', async () => {
+    const s = sampleState()
+    const ago = (m: number) => new Date(Date.now() - m * 60_000).toISOString()
+    s.setup = {
+      server: { version: '1.3.0', mode: 'triceratops', instance: 'i', url: 'https://subs.example.com' },
+      stores: [{ store: 'apple', configured: true, lastNotificationAt: ago(5), lastNotificationKind: 'SUBSCRIBED' }],
+      app: { tokensIssued: 3, firstTokenAt: ago(60), lastEntitlementCheckAt: ago(2) },
+      purchase: { verifiedForUser: { sandbox: ago(4), production: null }, accessGranted: { sandbox: ago(3), production: null } },
+      phone: { paired: 1, lastPushAt: ago(4), lastPushError: null, lastDeliveredAt: ago(4) },
+    }
+    const api2 = fakeAdmin(s)
+    try {
+      const io = makeIo({ home: tempHome(), env: { REVTILE_URL: api2.url, REVTILE_ADMIN_TOKEN: TOKEN } })
+      await run(['doctor'], io)
+      const out = plain(io.out())
+      expect(out).toMatch(/✓ your app\s+3 users have account tokens; your server last checked access 2 min ago/)
+      expect(out).toMatch(/✓ purchase\s+a sandbox purchase unlocked access 3 min ago\. No real customer yet/)
+      expect(out).toMatch(/✓ phone\s+a notification reached it 4 min ago/)
+      expect(out).toMatch(/Triceratops Mode/)
+    } finally { api2.stop() }
+  })
+
+  it('a RevTile older than the checklist still gets the rest of doctor', async () => {
+    const s = sampleState()
+    s.setup = null
+    const old = fakeAdmin(s)
+    try {
+      const io = makeIo({ home: tempHome(), env: { REVTILE_URL: old.url, REVTILE_ADMIN_TOKEN: TOKEN } })
+      await run(['doctor'], io)
+      expect(plain(io.out())).toMatch(/checklist needs RevTile 1\.3\.0/)
+    } finally { old.stop() }
+  })
+
   it('reports a Worker that does not answer', async () => {
     const s = sampleState()
     s.healthStatus = 500

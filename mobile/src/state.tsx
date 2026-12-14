@@ -30,6 +30,19 @@ export function apiFor(server: Server): RevTileApi {
     : new DeviceApi(server)
 }
 
+/** A notification from a RevTile reached this phone (shown in the app, or tapped): tell the RevTiles
+ *  this phone is paired with. Only the one whose device id the push carried records it. Never throws. */
+export async function reportDelivered(data: unknown): Promise<void> {
+  const device = typeof data === 'object' && data !== null && typeof (data as { revtileDevice?: unknown }).revtileDevice === 'string'
+    ? (data as { revtileDevice: string }).revtileDevice
+    : null
+  if (!device) return
+  for (const s of await store.list()) {
+    if (s.demo) continue
+    try { if (await apiFor(s).delivered(device)) return } catch { /* offline, or unpaired: the next one */ }
+  }
+}
+
 const store = new ServerStore({
   getItem: (k) => SecureStore.getItemAsync(k),
   setItem: (k, v) => SecureStore.setItemAsync(k, v),

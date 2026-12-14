@@ -249,6 +249,11 @@ export class DemoApi {
 
   async setPush(_p: { pushToken: string | null; notifyTypes: readonly EventType[]; includeSandbox: boolean }): Promise<void> {}
 
+  /** The demo has no server to tell. */
+  async delivered(_device: string): Promise<boolean> {
+    return false
+  }
+
   /** A local notification, in the server's words, for the first kind switched on. Says so plainly when
    *  the phone has notifications off or no kind is on, and sends nothing then. */
   async test(): Promise<{ ok: boolean; error: string | null }> {

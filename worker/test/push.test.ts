@@ -60,7 +60,7 @@ describe('push on recordChange', () => {
     await paired('phone', 'ExponentPushToken[a]')
     const api = expo(allOk)
     await record(sub(), ev(), api.fetcher)
-    expect(api.batches).toEqual([[{ to: 'ExponentPushToken[a]', title: 'New subscriber 🦖', body: 'Someone just started price_pro (Stripe) for $51.27.', sound: 'default' }]])
+    expect(api.batches).toEqual([[{ to: 'ExponentPushToken[a]', title: 'New subscriber 🦖', body: 'Someone just started price_pro (Stripe) for $51.27.', sound: 'default', data: { revtileDevice: expect.any(String) } }]])
     const [d] = await listDevices(env.DB)
     expect(d?.lastPushAt).not.toBeNull()
     expect(d?.lastPushError).toBeNull()

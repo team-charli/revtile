@@ -104,10 +104,15 @@ export function deviceRoutes(opts: AppOptions = {}): Hono<DeviceEnv> {
   app.post('/test', async (c) => c.json(await sendTest(c.env, c.get('device'), opts.fetcher)))
 
   /** The phone says a notification reached it (it was shown in the app, or tapped): setup's proof
-   *  that pushes arrive, which a successful send to Expo is not. */
+   *  that pushes arrive, which a successful send to Expo is not. `device` is the id the push carried
+   *  (push.ts); a phone paired with several RevTiles reports to each, and only the one that sent it
+   *  records it. */
   app.post('/delivered', async (c) => {
-    await c.env.DB.prepare('UPDATE devices SET last_delivered_at = ? WHERE id = ?').bind(isoUtc(now()), c.get('device').id).run()
-    return c.json({ ok: true })
+    const body = await jsonBody(c)
+    const id = c.get('device').id
+    if (body.device !== id) return c.json({ ok: true, recorded: false })
+    await c.env.DB.prepare('UPDATE devices SET last_delivered_at = ? WHERE id = ?').bind(isoUtc(now()), id).run()
+    return c.json({ ok: true, recorded: true })
   })
 
   app.delete('/', async (c) => {

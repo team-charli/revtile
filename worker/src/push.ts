@@ -20,6 +20,7 @@ interface Message {
   title: string
   body: string
   sound: 'default'
+  data: { revtileDevice: string }
 }
 
 type Ticket = { status: 'ok' } | { status: 'error'; message: string; error: string | null }
@@ -102,7 +103,8 @@ export async function deliver(
   const targets = devices.filter((d): d is DeviceRow & { pushToken: string } => d.pushToken !== null && d.pushToken !== '')
   for (let i = 0; i < targets.length; i += BATCH) {
     const slice = targets.slice(i, i + BATCH)
-    const tickets = await sendBatch(slice.map((d) => ({ to: d.pushToken, ...message, sound: 'default' })), fetcher)
+    // `data.revtileDevice` lets the phone tell this RevTile the notification arrived (POST /device/delivered).
+    const tickets = await sendBatch(slice.map((d) => ({ to: d.pushToken, ...message, sound: 'default', data: { revtileDevice: d.id } })), fetcher)
     for (const [j, d] of slice.entries()) {
       const t = tickets[j] ?? { status: 'error', message: 'Expo answered no ticket for this device', error: null }
       out.push(t)

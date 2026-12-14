@@ -2,6 +2,7 @@
  *  notification and changes in 7 days from /admin/pipes, and one line on how to fix a silent one. */
 import { MissingRoute } from '../client'
 import { adminFor, printJson, type Command } from '../command'
+import { checklist, checklistLines } from './checklist'
 import { readPhones, type Phone } from './phone'
 import { fg, relTime, type Style } from '../format'
 import { field, isRecord, num, text } from '../records'
@@ -88,14 +89,17 @@ function pipeLine(style: Style, p: Pipe, nowMs: number): string {
 
 export const doctor: Command = {
   name: 'doctor',
-  summary: 'is every pipe alive? /health, each store\'s last notification, a fix for a silent one',
+  summary: 'what is working: each store\'s notifications, your app\'s side, a purchase, the phone',
   usage: 'revtile doctor [--json]',
   details: [
     'Asks /health (no token), then /admin/pipes: when each store last delivered a verified',
     'notification (test notifications count) and how many changes it brought in 7 days. A store that',
     'is set up but has been silent for more than 7 days (or never spoke) gets the one step that most',
-    'often fixes it. Exits 1 when something needs fixing.',
-    '  --json   { health, pipes } as read',
+    'often fixes it. Then setup\'s checklist (/admin/setup), from what RevTile has itself seen: the server,',
+    'the stores, your app\'s side (account tokens issued, access checked), a purchase that unlocked',
+    'access (sandbox or real), and a phone that confirmed a notification. Each item is done, not yet',
+    '(with its next step) or blocked. Exits 1 when something is broken; "not yet" is not broken.',
+    '  --json   { health, pipes, setup, checklist } as read',
   ].join('\n'),
   flags: { booleans: ['json'] },
   async run(ctx) {
@@ -108,7 +112,12 @@ export const doctor: Command = {
     const now = io.now()
     const pipes = readPipes(body)
     const silent = pipes.filter((p) => isSilent(p, now))
-    if (ctx.json) { printJson(ctx, { health, pipes: body }); return health === 200 && !silent.length ? 0 : 1 }
+    if (ctx.json) {
+      let setup: unknown = null
+      try { setup = await admin.get('/admin/setup') } catch (err) { if (!(err instanceof MissingRoute)) throw err }
+      printJson(ctx, { health, pipes: body, setup, checklist: setup === null ? null : checklist(setup, now) })
+      return health === 200 && !silent.length ? 0 : 1
+    }
 
     io.write(health === 200
       ? `${fg(style, 'green', '✓')} RevTile ${url}: answering\n`
@@ -129,6 +138,16 @@ export const doctor: Command = {
       io.write(` ${mark} ${phones.length} phone${phones.length === 1 ? '' : 's'} paired${unregistered ? ` · ${unregistered} not registered for notifications` : ''}\n`)
       for (const p of failing) io.write(`               ${fg(style, 'orange', `${p.name}: ${p.lastPushError ?? ''}. Open the RevTile app on it to register again, or \`revtile phone revoke ${p.id}\`.`)}\n`)
     }
-    return health === 200 && !silent.length && !failing.length ? 0 : 1
+    // Setup's checklist: what RevTile has seen working, end to end.
+    let blocked = false
+    try {
+      const items = checklist(await admin.get('/admin/setup'), now)
+      blocked = items.some((i) => i.mark === 'blocked')
+      io.write('\n' + checklistLines(style, items).join('\n') + '\n')
+    } catch (err) {
+      if (!(err instanceof MissingRoute)) throw err
+      io.write('\n' + fg(style, 'soft', 'Setup\'s checklist needs RevTile 1.3.0 or later on the server: `revtile up` updates it.') + '\n')
+    }
+    return health === 200 && !silent.length && !failing.length && !blocked ? 0 : 1
   },
 }

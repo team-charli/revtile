@@ -48,6 +48,12 @@ describe('DeviceApi', () => {
     expect(f.seen[0]?.url).toBe('https://rt.example/device/events?limit=50&before=2026-12-14T00%3A00%3A00Z%7Cev%201')
   })
 
+  it('delivered() tells the server which device a notification arrived on, and whether it recorded it', async () => {
+    const f = fake(() => Response.json({ ok: true, recorded: true }))
+    expect(await new DeviceApi(server, f.fetcher, noWait).delivered('dev-9')).toBe(true)
+    expect(f.seen[0]).toMatchObject({ method: 'POST', url: 'https://rt.example/device/delivered', body: '{"device":"dev-9"}' })
+  })
+
   it('unpair() sends DELETE /device', async () => {
     const f = fake(() => new Response(null, { status: 204 }))
     await new DeviceApi(server, f.fetcher, noWait).unpair()

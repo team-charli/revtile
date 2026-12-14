@@ -77,12 +77,17 @@ describe('GET /admin/setup', () => {
     expect((await setup()).app.lastEntitlementCheckAt).toBeNull()
   })
 
-  it('a phone that confirms a notification arrived', async () => {
-    const { token } = await createDevice(env.DB, { name: 'Pixel' }, Date.now())
-    expect((await call('/device/delivered', { method: 'POST', auth: token })).status).toBe(200)
+  it('a phone that confirms a notification arrived, named by the device id the push carried', async () => {
+    const { id, token } = await createDevice(env.DB, { name: 'Pixel' }, Date.now())
+    // A phone paired with several RevTiles reports to each; only the RevTile that sent it records it.
+    const other = await call('/device/delivered', { method: 'POST', auth: token, body: { device: 'someone-else' } })
+    expect(await other.json()).toEqual({ ok: true, recorded: false })
+    expect((await setup()).phone.lastDeliveredAt).toBeNull()
+    const mine = await call('/device/delivered', { method: 'POST', auth: token, body: { device: id } })
+    expect(await mine.json()).toEqual({ ok: true, recorded: true })
     const s = await setup()
     expect(s.phone.paired).toBe(1)
     expect(s.phone.lastDeliveredAt).toEqual(expect.any(String))
-    expect((await call('/device/delivered', { method: 'POST', auth: 'nope' })).status).toBe(401)
+    expect((await call('/device/delivered', { method: 'POST', auth: 'nope', body: { device: id } })).status).toBe(401)
   })
 })

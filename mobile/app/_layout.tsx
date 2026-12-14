@@ -4,7 +4,7 @@ import { ScrollView, Text } from 'react-native'
 import { Button } from '../src/components/ui'
 import { StatusBar } from 'expo-status-bar'
 import { useEffect } from 'react'
-import { StateProvider } from '../src/state'
+import { reportDelivered, StateProvider } from '../src/state'
 import { theme } from '../src/theme'
 
 Notifications.setNotificationHandler({
@@ -24,8 +24,14 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
 
 export default function Layout() {
   useEffect(() => {
-    const sub = Notifications.addNotificationResponseReceivedListener(() => router.push('/feed'))
-    return () => sub.remove()
+    // A notification that reached this phone, shown while the app is open or tapped, is reported to
+    // the RevTile that sent it: setup's proof that notifications arrive.
+    const tapped = Notifications.addNotificationResponseReceivedListener((r) => {
+      void reportDelivered(r.notification.request.content.data)
+      router.push('/feed')
+    })
+    const shown = Notifications.addNotificationReceivedListener((n) => { void reportDelivered(n.request.content.data) })
+    return () => { tapped.remove(); shown.remove() }
   }, [])
   return (
     <StateProvider>

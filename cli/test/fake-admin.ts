@@ -34,6 +34,8 @@ export interface FakeState {
   /** /admin/events treats `since` as >= when true (the CLI must not print an event twice), > when false. */
   sinceInclusive: boolean
   pipes: unknown
+  /** What GET /admin/setup answers; null: the route is missing (a RevTile older than it). */
+  setup: unknown
   datasets: Record<string, unknown>
   /** Pages /admin/import/stripe hands out, by cursor ('' for the first). */
   stripePages: Record<string, { imported: number; skipped: number; nextCursor: string | null }>
@@ -100,6 +102,17 @@ export function sampleState(now = Date.now()): FakeState {
       ev(4, { subscriptionId: 'sub_1', store: 'apple', type: 'renewed', storeType: 'DID_RENEW', productId: 'pro_yearly', priceMicros: 599_990_000 }),
     ],
     sinceInclusive: false,
+    setup: {
+      server: { version: '1.3.0', mode: 'raptor', instance: 'i1', url: null },
+      stores: [
+        { store: 'apple', configured: true, lastNotificationAt: new Date(now - 3 * 3_600_000).toISOString(), lastNotificationKind: 'TEST' },
+        { store: 'google_play', configured: false, lastNotificationAt: null, lastNotificationKind: null },
+        { store: 'stripe', configured: true, lastNotificationAt: null, lastNotificationKind: null },
+      ],
+      app: { tokensIssued: 0, firstTokenAt: null, lastEntitlementCheckAt: null },
+      purchase: { verifiedForUser: { sandbox: null, production: null }, accessGranted: { sandbox: null, production: null } },
+      phone: { paired: 1, lastPushAt: new Date(now - 60_000).toISOString(), lastPushError: null, lastDeliveredAt: null },
+    },
     pipes: {
       items: [
         { store: 'apple', enabled: true, lastSeenAt: iso(now - 3 * H), lastKind: 'DID_RENEW', events7d: 12 },
@@ -191,6 +204,7 @@ export function fakeAdmin(state: FakeState = sampleState(), token = TOKEN): Fake
         return json({ items, lastReceivedAt: last ? last.receivedAt : since })
       }
       if (req.method === 'GET' && p === '/pipes') return json(state.pipes)
+      if (req.method === 'GET' && p === '/setup') return state.setup === null ? json({ error: 'not found' }, 404) : json(state.setup)
       if (p.startsWith('/devices') || p.startsWith('/products')) {
         if (!state.phoneRoutes) return json({ error: 'not found' }, 404)
         if (req.method === 'POST' && p === '/devices') {
