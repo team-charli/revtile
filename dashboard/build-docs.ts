@@ -8,7 +8,7 @@
  *
  * Sources (this folder): meta.json ({title}), params.json ({window}), datasets.template.json
  * (the D1 call template, the PostHog call template and every dataset's SQL or HogQL),
- * index.html, revtile-logic.js and revtile.js.
+ * index.html, revtile-logic.js, revtile-art.js (the pixel sprites and the dinosaurs) and revtile.js.
  *
  * Output: one JSON file per store document, named after its path with the slash as an
  * underscore, each holding exactly what one artifact-store `set` takes:
@@ -18,6 +18,7 @@
  *   <out>/datasets_<id>.json           {"path": "datasets/<id>", "data": {title, description, source, langs?}}
  *   <out>/files_index.html.json        {"path": "files/index.html", "data": {"text": "…"}}
  *   <out>/files_revtile-logic.js.json  {"path": "files/revtile-logic.js", "data": {"text": "…"}}
+ *   <out>/files_revtile-art.js.json    {"path": "files/revtile-art.js", "data": {"text": "…"}}
  *   <out>/files_revtile.js.json        {"path": "files/revtile.js", "data": {"text": "…"}}
  *
  * The D1 datasets are live calls on the stock Cloudflare connector (tool `execute`, whose
@@ -37,7 +38,7 @@ import { fileURLToPath } from 'node:url'
 
 const HERE = fileURLToPath(new URL('.', import.meta.url))
 const MAX_BYTES = 64 * 1024
-const FILES = ['index.html', 'revtile-logic.js', 'revtile.js'] as const
+const FILES = ['index.html', 'revtile-logic.js', 'revtile-art.js', 'revtile.js'] as const
 
 type Json = null | boolean | number | string | Json[] | { [k: string]: Json }
 type Doc = { path: string; data: Record<string, Json> }

@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { Script, createContext, runInContext, runInNewContext } from 'node:vm'
 import { Window } from 'happy-dom'
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { assertRead, buildDocs, fileNameOf, parseArgs } from '../build-docs'
 
 type Win = { days: number; start: string; end: string; prevStart: string; prevEnd: string }
@@ -54,7 +54,8 @@ type Logic = {
   stateAt: (sub: Sub, evs: Ev[], T: number) => string
   payingAt: (subs: Sub[], events: Ev[], T: number) => Count
   trialsAt: (subs: Sub[], events: Ev[], T: number) => Count
-  payingSeries: (subs: Sub[], events: Ev[], days: number, today: string, nowMs?: number) => { day: string; paying: number; trials: number }[]
+  payingSeries: (subs: Sub[], events: Ev[], days: number, today: string, nowMs?: number) => { day: string; paying: number; trials: number; mrr: number }[]
+  mrrChange: (subs: Sub[], events: Ev[], w: Win, nowMs?: number) => { start: number; end: number; share: number | null }
   newIn: (events: Ev[], w: Win) => { count: number; before: number; delta: number; by_store: Record<string, number>; unattributed: number }
   leftIn: (events: Ev[], w: Win) => { count: number; expired: number; refunded: number; by_store: Record<string, number> }
   churn: (subs: Sub[], events: Ev[], w: Win, nowMs?: number) => { lost: number; paying_at_start: number; share: number | null }
@@ -284,10 +285,11 @@ describe('the ledger: paying on a day', () => {
   it('the paying series reads each day at its end and today at now', () => {
     const s = L.payingSeries(SUBS, EVENTS, 90, TODAY, NOW)
     expect(s.length).toBe(90)
-    expect(s[s.length - 1]).toEqual({ day: TODAY, paying: 4, trials: 1 })
+    expect(s[s.length - 1]).toEqual({ day: TODAY, paying: 4, trials: 1, mrr: cents(9.99 + 599.99 / 12 + EUR + GBP) })
     expect(s.find((d) => d.day === '2026-12-11')?.paying).toBe(5) // R was still paying
     expect(s.find((d) => d.day === '2026-12-12')?.paying).toBe(4)
-    expect(s.find((d) => d.day === '2026-11-28')).toEqual({ day: '2026-11-28', paying: 2, trials: 1 }) // A, P; V in its trial
+    expect(s.find((d) => d.day === '2026-11-28')).toEqual({ day: '2026-11-28', paying: 2, trials: 1, mrr: cents(9.99 + 9.99) }) // A, P; V in its trial
+    expect(s.find((d) => d.day === '2026-12-11')?.mrr).toBe(cents(9.99 + 599.99 / 12 + EUR + GBP + 9.99)) // R still paying
   })
 })
 
@@ -311,6 +313,11 @@ describe('new, left, churn', () => {
   })
   it('left: expired or refunded after a paid period; a trial that ended is not a subscriber who left', () => {
     expect(L.leftIn(EVENTS, W28)).toEqual({ count: 1, expired: 0, refunded: 1, by_store: { stripe: 1 } })
+  })
+  it('recurring revenue now against the window start, read from the ledger', () => {
+    const now = cents(9.99 + 599.99 / 12 + EUR + GBP)
+    expect(L.mrrChange(SUBS, EVENTS, W28, NOW)).toEqual({ start: cents(9.99 + 9.99), end: now, share: (now - cents(19.98)) / cents(19.98) })
+    expect(L.mrrChange([], [], W28, NOW).share).toBeNull()
   })
   it('churn: of those paying at the window start, the share not paying now', () => {
     expect(L.churn(SUBS, EVENTS, W28, NOW)).toEqual({ lost: 1, paying_at_start: 2, share: 0.5 }) // A and P on Nov 16; P is past due
@@ -441,9 +448,9 @@ describe('the page’s tables', () => {
 type LoaderFn = (a: { answer: unknown }) => unknown
 type Calc = { inputs: string[]; fn: (...rows: unknown[]) => unknown }
 type DrawFn = (el: Element) => void
-type DrawObj = { mount: (el: Element) => unknown; update: (el: Element, made: unknown) => void }
+type DrawObj = { mount: (el: Element) => unknown; update: (el: Element, made: unknown) => void; unmount?: (el: Element, made: unknown) => void }
 type Status = { status: string; data: unknown; truncated?: boolean }
-function loadPage(doc: Document | null, data: Map<string, Status> = new Map()): { loaders: Map<string, { description: string; fn: LoaderFn }>; calcs: Map<string, Calc>; draws: Map<string, DrawFn | DrawObj>; ctx: object } {
+function loadPage(doc: Document | null, data: Map<string, Status> = new Map(), reduced = false): { loaders: Map<string, { description: string; fn: LoaderFn }>; calcs: Map<string, Calc>; draws: Map<string, DrawFn | DrawObj>; ctx: object } {
   const loaders = new Map<string, { description: string; fn: LoaderFn }>()
   const calcs = new Map<string, Calc>()
   const draws = new Map<string, DrawFn | DrawObj>()
@@ -455,10 +462,17 @@ function loadPage(doc: Document | null, data: Map<string, Status> = new Map()): 
     params: () => ({ window: 28 }),
     setParams: () => undefined,
     data: (id: string): Status => data.get(id) ?? { status: 'loading', data: [] },
+    setLink: () => undefined,
   }
   const stubDoc = { querySelectorAll: () => [] }
-  const ctx = createContext({ window: {}, dash, document: doc ?? stubDoc })
+  const ctx = createContext({
+    window: { matchMedia: (q: string) => ({ matches: reduced && q.includes('reduce') }) },
+    dash, document: doc ?? stubDoc, location: { hash: '' },
+    setTimeout: (f: () => void, ms: number) => setTimeout(f, ms),
+    clearTimeout: (id: ReturnType<typeof setTimeout>) => clearTimeout(id),
+  })
   runInContext(source('revtile-logic.js'), ctx)
+  runInContext(source('revtile-art.js'), ctx)
   runInContext(source('revtile.js'), ctx)
   return { loaders, calcs, draws, ctx }
 }
@@ -543,7 +557,7 @@ describe('page structure', () => {
   it('is a one-writer page whose every data-draw kind has a drawing', () => {
     expect(html.startsWith('<meta name="dash-one-writer">')).toBe(true)
     const kinds = new Set([...html.matchAll(/data-draw="([a-z-]+)"/g)].map((m) => m[1]))
-    expect(kinds.size).toBeGreaterThan(8)
+    expect(kinds.size).toBeGreaterThan(12)
     for (const k of kinds) expect(page.draws.has(k ?? ''), k).toBe(true)
   })
   it('reads only its datasets and calcs', () => {
@@ -553,9 +567,8 @@ describe('page structure', () => {
   it('marks every number with a source and loads its two scripts', () => {
     for (const m of html.matchAll(/<[^>]*data-draw="(tile|delta|stores|as-of|bar|note)"[^>]*>/g)) expect(m[0]).toMatch(/data-source="/)
     for (const m of html.matchAll(/<[^>]*data-draw="(tile|delta)"[^>]*>/g)) expect(m[0]).toMatch(/data-row="0"/)
-    expect(html).toContain('<script src="revtile-logic.js"></script>')
-    expect(html).toContain('<script src="revtile.js"></script>')
-    expect(html.indexOf('id="truncated"')).toBeLessThan(html.indexOf('class="rt-hero"'))
+    expect(html).toContain('<script src="revtile-logic.js"></script>\n<script src="revtile-art.js"></script>\n<script src="revtile.js"></script>')
+    expect(html.indexOf('id="truncated"')).toBeLessThan(html.indexOf('id="overview"'))
   })
   it('scopes every style under an rt class', () => {
     const css = (/<style>([\s\S]*?)<\/style>/.exec(html)?.[1] ?? '').replace(/\/\*[\s\S]*?\*\//g, '')
@@ -567,15 +580,34 @@ describe('page structure', () => {
     }
     expect(checked).toBeGreaterThan(50)
   })
-  it('carries the theme, the mascots and the tagline', () => {
-    for (const c of ['#ff2bd6', '#a6ff00', '#22e4ff', '#ff8a1f']) expect(html).toContain(c)
-    expect(html).toContain('class="rt-trex"')
-    expect((html.match(/class="rt-sticker/g) ?? []).length).toBeGreaterThanOrEqual(2)
+  it('carries the 8-bit look: black, the palette, four tabs, the dinosaurs, the scenery and the tagline', () => {
+    expect(html).toMatch(/\.rt \{[^}]*background: #000/)
+    for (const c of ['#2bff3c', '#b65cff', '#19b8a0', '#ff8a1f']) expect(html).toContain(c)
+    expect([...html.matchAll(/data-tab="([a-z]+)"/g)].map((m) => m[1])).toEqual(['overview', 'revenue', 'subscriptions', 'stores'])
+    for (const id of ['overview', 'revenue', 'subscriptions', 'stores']) expect(html).toMatch(new RegExp('<section class="rt-page" id="' + id + '"'))
+    expect((html.match(/<section class="rt-page"[^>]*hidden>/g) ?? []).length).toBe(3)
+    for (const d of ['stego', 'raptor', 'bronto', 'trike']) expect(html).toContain('data-draw="dino" data-sprite="' + d + '"')
+    for (const sp of ['slime', 'drip', 'palm', 'volcano', 'lava']) expect(html).toContain('data-sprite="' + sp + '"')
     expect(html).toContain('Only dinosaurs stand between you and your money.')
     expect(html).toMatch(/tabular-nums/)
+    expect(html).not.toMatch(/<svg/) // every picture is drawn from the sprite table
+    expect(html).not.toMatch(/https?:\/\//) // no external fonts or hosts
+  })
+  it('only revenue figures can be eaten, never a head-count', () => {
+    const marks = [...html.matchAll(/<[^>]*data-chomp="[^"]*"[^>]*>/g)].map((m) => m[0])
+    expect(marks.length).toBeGreaterThanOrEqual(4)
+    for (const m of marks) expect(m, m).toMatch(/data-field="(mrr|revenue_sticker)"/)
+    expect(js).toContain("'data-chomp': 'Reached the bank'")
+    expect(js).toContain("'data-chomp': r.store + ' revenue'")
+  })
+  it('puts every motion behind prefers-reduced-motion', () => {
+    const css = /<style>([\s\S]*?)<\/style>/.exec(html)?.[1] ?? ''
+    const outside = css.replace(/@media \(prefers-reduced-motion: no-preference\) \{[\s\S]*$/, '')
+    expect(outside).not.toMatch(/animation|@keyframes/)
+    expect(css).toContain('@media (prefers-reduced-motion: no-preference)')
   })
   it('names nothing of the app it was ported from', () => {
-    for (const text of [html, js, source('revtile-logic.js'), source('datasets.template.json')]) {
+    for (const text of [html, js, source('revtile-logic.js'), source('revtile-art.js'), source('datasets.template.json')]) {
       expect(text).not.toMatch(/charli|supabase|learner|replay|crawler|beta_|account_type|ekwgod|artifact\//i)
     }
   })
@@ -610,7 +642,7 @@ describe('build-docs', () => {
   it('writes every document the dashboard needs', () => {
     expect(docs.map((d) => d.path)).toEqual([
       'dash/meta', 'dash/params', 'datasets/live', 'datasets/subscriptions', 'datasets/events', 'datasets/apple_proceeds', 'datasets/stripe_proceeds',
-      'files/index.html', 'files/revtile-logic.js', 'files/revtile.js',
+      'files/index.html', 'files/revtile-logic.js', 'files/revtile-art.js', 'files/revtile.js',
     ])
     expect(byPath.get('dash/meta')).toEqual({ title: 'RevTile' })
     expect(byPath.get('dash/params')).toEqual({ window: 28 })
@@ -648,7 +680,7 @@ describe('build-docs', () => {
 })
 
 describe('the page draws', () => {
-  it('fills the hero, the tiles, the chart and the tables from the fixtures', () => {
+  it('fills the cards, the charts, the store bars, the tables and the scenery from the fixtures', () => {
     const win = new Window()
     const doc = win.document
     doc.body.innerHTML = html.replace(/<script[^>]*><\/script>/g, '')
@@ -659,16 +691,17 @@ describe('the page draws', () => {
       ['apple_proceeds', { status: 'error', data: [] }],
       ['stripe_proceeds', { status: 'ok', data: [] }],
     ])
-    const p = loadPage(doc as unknown as Document, data)
+    const p = loadPage(doc as unknown as Document, data, true)
     const raw: Record<string, unknown[]> = { live: [LIVE], subscriptions: SUBS, events: EVENTS, apple_proceeds: [], stripe_proceeds: [] }
     for (const [id, c] of p.calcs) {
       if (c.inputs.includes('apple_proceeds')) { data.set(id, { status: 'error', data: null }); continue }
       data.set(id, { status: 'ok', data: c.fn(...c.inputs.map((i) => raw[i])) })
     }
+    const made: [DrawObj, Element, unknown][] = []
     for (const [name, d] of p.draws) {
       for (const e of Array.from(doc.querySelectorAll(`[data-draw="${name}"]`)) as unknown as Element[]) {
         if (typeof d === 'function') d(e)
-        else d.update(e, d.mount(e))
+        else { const m = d.mount(e); d.update(e, m); made.push([d, e, m]) }
       }
     }
     const field = (f: string, src = 'live'): string => (doc.querySelector(`[data-source="${src}"][data-field="${f}"]`)?.textContent ?? '').trim()
@@ -677,12 +710,143 @@ describe('the page draws', () => {
     expect(field('unattributed')).toBe('1')
     expect(field('trials_active')).toBe('1')
     expect(field('mrr', 'window_tiles')).toBe(L.fmtUsd(cents(9.99 + 599.99 / 12 + EUR + GBP)))
+    expect(field('mrr_change', 'window_tiles')).toMatch(/^\+\d+\.\d%$/)
+    expect(field('paying_delta_28d', 'hero_words')).toBe('+3')
     expect(field('churn_share', 'window_tiles')).toBe('50%')
     expect(doc.querySelector('[data-kind="bank"]')?.textContent).toContain('App Store: connect the source')
     expect(doc.querySelectorAll('[data-draw="subscriber-rows"] tr').length).toBe(5)
     expect(doc.querySelector('[data-draw="subscriber-rows"] tr td')?.textContent).toBe('unattributed · Play')
-    expect(doc.querySelectorAll('[data-draw="chart"] svg').length).toBe(2)
+    for (const c of ['mrr-chart', 'paying-chart', 'weekly-chart']) expect(doc.querySelectorAll(`[data-draw="${c}"] svg`).length, c).toBe(1)
+    expect(doc.querySelector('[data-draw="mrr-chart"] path')?.getAttribute('d')).toMatch(/^M[\d.]+,[\d.]+(H[\d.]+V[\d.]+)+/) // a staircase
+    expect(doc.querySelectorAll('[data-draw="store-bars"] .rt-sbar').length).toBe(6) // two cards, three stores
     expect(doc.querySelectorAll('[data-draw="store-rows"] tr').length).toBe(3)
+    expect(doc.querySelectorAll('[data-draw="dino"] button.rt-dino').length).toBe(7) // four on Overview, one on each other tab
+    for (const s of Array.from(doc.querySelectorAll('svg.rt-px'))) expect(s.getAttribute('shape-rendering')).toBe('crispEdges')
+    for (const [d, e, m] of made) d.unmount?.(e, m)
     win.close()
+  })
+})
+
+/* The dinosaurs, on one card, with fake timers and a laid-out geometry. */
+type Rect = { left: number; right: number; top: number; bottom: number; width: number; height: number; x: number; y: number }
+const rect = (left: number, top: number, width: number, height: number): Rect => ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top })
+function dinoCard(reduced: boolean): { doc: Document; card: Element; fig: HTMLElement; host: HTMLElement; btn: () => HTMLElement; end: () => void } {
+  const win = new Window()
+  const doc = win.document as unknown as Document
+  doc.body.innerHTML = '<article class="rt-card" id="c"><h3>MRR</h3><span class="rt-big" data-chomp="Monthly recurring revenue">$1,234</span><div class="rt-dino-layer" data-draw="dino" data-sprite="stego" data-scale="3"></div></article>'
+  const card = doc.querySelector('.rt-card')
+  const fig = doc.querySelector('[data-chomp]')
+  const host = doc.querySelector('[data-draw="dino"]')
+  if (!card || !(fig instanceof win.HTMLElement) || !(host instanceof win.HTMLElement)) throw new Error('no card')
+  const figEl = fig as unknown as HTMLElement
+  const hostEl = host as unknown as HTMLElement
+  figEl.getBoundingClientRect = () => rect(20, 40, 120, 40) as unknown as DOMRect
+  hostEl.getBoundingClientRect = () => rect(0, 0, 400, 160) as unknown as DOMRect
+  Object.defineProperty(hostEl, 'clientWidth', { value: 400 })
+  Object.defineProperty(hostEl, 'clientHeight', { value: 160 })
+  const p = loadPage(doc, new Map(), reduced)
+  const d = p.draws.get('dino')
+  if (!d || typeof d === 'function') throw new Error('no dino drawing')
+  const made = d.mount(hostEl)
+  d.update(hostEl, made)
+  return {
+    doc, card, fig: figEl, host: hostEl,
+    btn: () => { const b = hostEl.querySelector('button.rt-dino'); if (!b) throw new Error('no dino'); return b as unknown as HTMLElement },
+    end: () => { d.unmount?.(hostEl, made); win.close() },
+  }
+}
+const stateOf = (b: HTMLElement): string | null => b.getAttribute('data-state')
+const S_ = 1000
+
+describe('the dinosaurs', () => {
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers() })
+  it('walk to a revenue figure and chomp it without changing its text', () => {
+    const t = dinoCard(false)
+    expect(stateOf(t.btn())).toBe('home')
+    vi.advanceTimersByTime(14 * S_)
+    expect(stateOf(t.btn())).toBe('chomping')
+    expect(t.fig.classList.contains('rt-chomped')).toBe(true)
+    vi.advanceTimersByTime(6 * S_)
+    expect(t.fig.style.clipPath).toMatch(/^polygon\(/)
+    expect(t.fig.textContent).toBe('$1,234')
+    t.end()
+  })
+  it('a whole figure eaten leaves droppings, keeps its exact text, and tapping the droppings restores it', () => {
+    const t = dinoCard(false)
+    vi.advanceTimersByTime(14 * S_ + 125 * S_)
+    expect(t.fig.classList.contains('rt-eaten')).toBe(true)
+    expect(t.fig.style.clipPath).toBe('inset(0 100% 0 0)')
+    expect(t.fig.textContent).toBe('$1,234')
+    expect(t.card.getAttribute('aria-label')).toContain('$1,234')
+    const poop = t.host.querySelector('.rt-poop')
+    expect(poop?.getAttribute('aria-hidden')).toBe('true')
+    expect(poop?.querySelectorAll('rect').length).toBeGreaterThan(3)
+    expect(['fleeing', 'gone']).toContain(stateOf(t.btn()))
+    ;(poop as unknown as HTMLElement).click()
+    expect(t.host.querySelector('.rt-poop')).toBeNull()
+    expect(t.fig.classList.contains('rt-eaten')).toBe(false)
+    expect(t.fig.style.clipPath).toBe('')
+    expect(t.card.getAttribute('aria-label')).toBeNull()
+    t.end()
+  })
+  it('an eaten figure is eaten once; a tap on the card gives it back', () => {
+    const t = dinoCard(false)
+    vi.advanceTimersByTime(140 * S_ + 220 * S_) // eaten, gone, back again
+    expect(t.fig.classList.contains('rt-eaten')).toBe(true)
+    expect(t.host.querySelectorAll('.rt-poop').length).toBe(1)
+    ;(t.card as unknown as HTMLElement).click()
+    expect(t.fig.classList.contains('rt-eaten')).toBe(false)
+    expect(t.host.querySelector('.rt-poop')).toBeNull()
+    t.end()
+  })
+  it('a tapped dinosaur runs off, gives a half-eaten figure back, and returns after 150 to 210 seconds', () => {
+    const t = dinoCard(false)
+    vi.advanceTimersByTime(20 * S_)
+    expect(stateOf(t.btn())).toBe('chomping')
+    t.btn().click()
+    expect(t.fig.style.clipPath).toBe('')
+    expect(t.fig.classList.contains('rt-chomped')).toBe(false)
+    vi.advanceTimersByTime(S_)
+    expect(stateOf(t.btn())).toBe('gone')
+    expect(t.btn().hidden).toBe(true)
+    vi.advanceTimersByTime(148 * S_)
+    expect(stateOf(t.btn())).toBe('gone')
+    vi.advanceTimersByTime(63 * S_)
+    expect(t.btn().hidden).toBe(false)
+    expect(['returning', 'home', 'walking', 'chomping']).toContain(stateOf(t.btn()))
+    t.end()
+  })
+  it('with reduced motion a dinosaur stands still and never eats, and a tap still sends it away', () => {
+    const t = dinoCard(true)
+    const at = t.btn().style.left
+    vi.advanceTimersByTime(400 * S_)
+    expect(stateOf(t.btn())).toBe('home')
+    expect(t.btn().style.left).toBe(at)
+    expect(t.fig.classList.contains('rt-chomped')).toBe(false)
+    expect(t.fig.style.clipPath).toBe('')
+    expect(t.host.querySelector('.rt-poop')).toBeNull()
+    t.btn().click()
+    expect(stateOf(t.btn())).toBe('gone')
+    expect(t.btn().hidden).toBe(true)
+    vi.advanceTimersByTime(211 * S_)
+    expect(stateOf(t.btn())).toBe('home')
+    expect(t.btn().hidden).toBe(false)
+    t.end()
+  })
+})
+
+describe('the sprites', () => {
+  it('use only the palette, and every one draws as crisp rect pixels', () => {
+    const ctx: { window: { revtileArt?: { COLORS: Record<string, string>; SPRITES: Record<string, { body: string[]; jaw?: { rows: string[] }; legs?: { rows: string[] } }>; svgOf: (n: string, s?: number) => Element } }; document: Document } = { window: {}, document: new Window().document as unknown as Document }
+    runInNewContext(source('revtile-art.js'), ctx)
+    const art = ctx.window.revtileArt
+    if (!art) throw new Error('no revtileArt')
+    for (const [name, sp] of Object.entries(art.SPRITES)) {
+      for (const row of [...sp.body, ...(sp.jaw?.rows ?? []), ...(sp.legs?.rows ?? [])]) for (const ch of row) if (ch !== '.') expect(art.COLORS, name + ' ' + ch).toHaveProperty(ch)
+      const svgEl = art.svgOf(name, 3)
+      expect(svgEl.getAttribute('shape-rendering'), name).toBe('crispEdges')
+      expect(svgEl.querySelectorAll('rect').length, name).toBeGreaterThan(2)
+    }
   })
 })

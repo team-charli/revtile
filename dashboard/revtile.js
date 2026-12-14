@@ -6,7 +6,8 @@
   const L = window.revtileLogic;
   const D1 = ['live', 'subscriptions', 'events'];
   const POSTHOG = ['apple_proceeds', 'stripe_proceeds'];
-  const NEON = { magenta: 'var(--rt-magenta)', green: 'var(--rt-green)', cyan: 'var(--rt-cyan)', orange: 'var(--rt-orange)', muted: 'var(--rt-muted-bar)' };
+  const PX = { green: 'var(--rt-green)', dark: 'var(--rt-green-dark)', teal: 'var(--rt-teal)', purple: 'var(--rt-purple)', orange: 'var(--rt-orange)', grey: 'var(--rt-grey)' };
+  const STORE_COLOR = { stripe: PX.green, apple: PX.purple, google_play: PX.teal };
 
   /* The Cloudflare connector's execute answers with whatever the code returned: here D1's
      `result[0].results`, the row objects. It may come as text, as JSON inside a text block,
@@ -120,7 +121,7 @@
   });
   dash.calc('window_tiles', {
     title: 'The window from D1, one row',
-    description: 'For the chosen window, from the subscriptions and the events ledger alone: recurring revenue per month at each row’s own price with the published store cuts, revenue at the sticker price, new subscribers and the window before, churn over paying at the window start, renewals turned off, refunds and billing issues, and the trial figures.',
+    description: 'For the chosen window, from the subscriptions and the events ledger alone: recurring revenue per month at each row’s own price with the published store cuts and its change since the window start, revenue at the sticker price and its change against the window before, new subscribers and the window before, churn over paying at the window start, renewals turned off, refunds and billing issues, and the trial figures.',
     inputs: ['subscriptions', 'events'],
     fn: (subscriptions, events) => {
       const R = window.revtileLogic;
@@ -133,8 +134,11 @@
       const ch = R.churn(subscriptions, events, w, now);
       const ca = R.cancelsIn(events, w);
       const tr = R.trialsIn(subscriptions, events, w, today, now);
+      const mc = R.mrrChange(subscriptions, events, w, now);
+      const prev = R.stickerIn(events, { days: w.days, start: w.prevStart, end: w.prevEnd, prevStart: w.prevStart, prevEnd: w.prevEnd }).usd;
       return [{
-        mrr: rec.sticker, mrr_bank_est: rec.bank, mrr_share_est: rec.share, mrr_subs: rec.count, mrr_no_period: rec.unknown_period, mrr_unconverted: rec.unconverted.join(', '),
+        mrr: rec.sticker, mrr_start: mc.start, mrr_change: mc.share,
+        revenue_prev: prev, revenue_change: prev > 0 ? (st.usd - prev) / prev : null, mrr_bank_est: rec.bank, mrr_share_est: rec.share, mrr_subs: rec.count, mrr_no_period: rec.unknown_period, mrr_unconverted: rec.unconverted.join(', '),
         revenue_sticker: st.usd, charges: st.charges, unpriced: st.unpriced, revenue_unconverted: st.unconverted.join(', '),
         new_subs: n.count, new_subs_before: n.before, new_subs_delta: n.delta, new_unattributed: n.unattributed,
         churn_share: ch.share, churn_lost: ch.lost, churn_start: ch.paying_at_start,
@@ -169,8 +173,8 @@
     fn: (stripe_proceeds) => [window.revtileLogic.stripeBankIn(stripe_proceeds, window.revtileLogic.windowOf(window.revtileLogic.windowDays(dash.params().window), window.revtileLogic.todayKey()))],
   });
   dash.calc('paying_series', {
-    title: 'Paying subscribers by day',
-    description: 'For each of the last 90 days, from the events ledger: the distinct subscribers paying at the end of that day, and those in a trial.',
+    title: 'Paying subscribers and recurring revenue by day',
+    description: 'For each of the last 90 days, from the events ledger: the distinct subscribers paying at the end of that day, those in a trial, and recurring revenue then (each paying subscription’s own price as a month).',
     inputs: ['subscriptions', 'events'],
     fn: (subscriptions, events) => window.revtileLogic.payingSeries(subscriptions, events, window.revtileLogic.CHART_DAYS, window.revtileLogic.todayKey(), Date.now()),
   });
@@ -225,7 +229,9 @@
     fn: (subscriptions, events) => window.revtileLogic.subscribersTable(subscriptions, events, Date.now()),
   });
 
+
   /* Helpers for the drawings. */
+  const A = window.revtileArt;
   const ok = (s) => s && s.status === 'ok' && Array.isArray(s.data);
   const text = (s) => document.createTextNode(String(s));
   function el(tag, attrs, children) {
@@ -266,12 +272,24 @@
     return td;
   }
 
-  /* Controls and notices: attributes only, outside the drawings. */
-  const buttons = Array.from(document.querySelectorAll('.rt-win button[data-days]'));
-  for (const b of buttons) b.addEventListener('click', () => dash.setParams({ window: Number(b.dataset.days) }));
+  /* Controls: tabs, the window select. Outside the drawings they only listen and set
+     hidden, value and aria-* (the one-writer rule). */
+  const tabs = Array.from(document.querySelectorAll('.rt-tabs button[data-tab]'));
+  const pages = Array.from(document.querySelectorAll('.rt-page'));
+  function openTab(id, link) {
+    if (!pages.some((p) => p.id === id)) return;
+    for (const p of pages) p.hidden = p.id !== id;
+    for (const t of tabs) t.setAttribute('aria-selected', t.dataset.tab === id ? 'true' : 'false');
+    if (link && typeof dash.setLink === 'function') dash.setLink(id);
+  }
+  for (const t of tabs) t.addEventListener('click', () => openTab(t.dataset.tab, true));
+  const hash = typeof location !== 'undefined' && location.hash ? location.hash.slice(1) : '';
+  if (hash) openTab(hash, false);
+  const selects = Array.from(document.querySelectorAll('select.rt-select'));
+  for (const s of selects) s.addEventListener('change', () => dash.setParams({ window: Number(s.value) }));
   dash.onData(() => {
     const d = windowDays();
-    for (const b of buttons) b.setAttribute('aria-pressed', Number(b.dataset.days) === d ? 'true' : 'false');
+    for (const s of selects) if (document.activeElement !== s) s.value = String(d);
     const failed = D1.some((id) => { const s = dash.data(id); return s && s.status === 'error'; });
     document.querySelectorAll('#failed').forEach((p) => { p.hidden = !failed; });
     const cut = ['subscriptions', 'events'].some((id) => { const s = dash.data(id); return s && s.truncated; });
@@ -290,12 +308,17 @@
     e.textContent = fmt(row[e.dataset.field], e.dataset.format);
     e.classList.remove('dash-skeleton');
   });
+  /* A signed change: a count (+24) or, with data-format="pct", a share (+12.8%). */
   dash.draw('delta', (e) => {
     const row = rowOf(e.dataset.source, Number(e.dataset.row) || 0);
     e.classList.remove('rt-up', 'rt-down');
-    if (!row) { dash_(e); return; }
-    const v = Number(row[e.dataset.field]) || 0;
-    e.textContent = L.fmtDelta(v);
+    const raw = row ? row[e.dataset.field] : null;
+    if (raw === null || raw === undefined || !isFinite(Number(raw))) { dash_(e); return; }
+    const v = Number(raw);
+    if (e.dataset.format === 'pct') {
+      const p = Math.round(v * 1000) / 10;
+      e.textContent = (p > 0 ? '+' : p < 0 ? '−' : '±') + Math.abs(p).toFixed(1) + '%';
+    } else e.textContent = L.fmtDelta(v);
     if (v > 0) e.classList.add('rt-up');
     if (v < 0) e.classList.add('rt-down');
   });
@@ -343,7 +366,7 @@
       if (a) { covers.push('App Store'); usd += Number(a.apple_usd) || 0; }
       if (s) { covers.push('Stripe'); usd += Number(s.usd) || 0; }
       if (!covers.length) { e.textContent = 'no bank source answered yet'; return; }
-      const parts = [el('b', { text: L.fmtUsd(L.round2(usd)) }), text(' in the bank · ' + covers.join(', '))];
+      const parts = [el('b', { text: L.fmtUsd(L.round2(usd)), 'data-chomp': 'Reached the bank' }), text(' in the bank · ' + covers.join(', '))];
       if (a) parts.push(text(a.apple_through ? ' · Apple reports through ' + L.fmtDay(a.apple_through) : ' · no Apple report yet'));
       else parts.push(text(' · App Store: connect the source'));
       if (a && a.apple_unconverted) parts.push(text(' · unconverted: ' + a.apple_unconverted));
@@ -370,8 +393,14 @@
     e.style.width = pct.toFixed(1) + '%';
   });
 
-  /* The chart: paying subscribers by day above, revenue by week below, one tooltip each. */
-  function panel(host, cls) { const p = el('div', { class: 'rt-panel ' + cls }); const tip = el('div', { class: 'rt-tip', hidden: '' }); p.appendChild(tip); host.appendChild(p); return { p, tip }; }
+  /* Charts, pixel style: stepped lines (a staircase, never a curve), square bars, crisp edges. */
+  function panel(host) {
+    host.replaceChildren();
+    const p = el('div', { class: 'rt-panel' });
+    const tip = el('div', { class: 'rt-tip', hidden: '' });
+    p.appendChild(tip); host.appendChild(p);
+    return { p, tip };
+  }
   function clearSvg(p) { p.querySelectorAll('svg, .rt-empty').forEach((s) => s.remove()); }
   function tipAt(tip, x, W, lines) {
     tip.replaceChildren();
@@ -387,102 +416,124 @@
     tip.style.left = Math.max(0, Math.min(x + 12, W - tw)) + 'px';
     tip.style.top = '4px';
   }
-  function axisLabel(s, x, y, anchor, words) { const t = svg('text', { x, y, 'text-anchor': anchor }); t.textContent = words; s.appendChild(t); return t; }
-  function linePanel(p, tip, rows) {
-    clearSvg(p);
-    const W = Math.max(240, p.clientWidth || 600); const H = 180;
-    const n = rows.length;
-    const vals = rows.map((r) => Math.max(Number(r.paying) || 0, Number(r.trials) || 0));
-    const ticks = L.niceTicks(Math.max(...vals, 1), 3);
+  function axisLabel(s, x, y, anchor, words) { const t = svg('text', { x: Math.round(x), y: Math.round(y), 'text-anchor': anchor }); t.textContent = words; s.appendChild(t); return t; }
+  function frame(p, ticks, fmtTick, aria) {
+    const W = Math.max(240, p.clientWidth || 600); const H = W < 420 ? 170 : 220;
     const yMax = ticks[ticks.length - 1];
-    const m = { top: 14, right: 8, bottom: 22, left: 12 + String(L.fmtInt(yMax)).length * 8 };
+    const m = { top: 12, right: 10, bottom: 24, left: 14 + String(fmtTick(yMax)).length * 8 };
     const plotW = W - m.left - m.right; const plotH = H - m.top - m.bottom;
-    const band = plotW / n;
-    const xc = (i) => m.left + i * band + band / 2;
-    const y = (v) => m.top + plotH - (v / yMax) * plotH;
-    const s = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, width: '100%', role: 'img', 'aria-label': 'Paying subscribers and trials per day over the last 90 days' });
-    const w = windowNow();
-    const i0 = rows.findIndex((r) => r.day >= w.start);
-    if (i0 >= 0) s.appendChild(svg('rect', { x: m.left + i0 * band, y: m.top - 4, width: (n - i0) * band, height: plotH + 4, class: 'rt-shade' }));
+    const y = (v) => Math.round(m.top + plotH - (Math.max(0, v) / yMax) * plotH);
+    const s = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, width: '100%', role: 'img', 'aria-label': aria, 'shape-rendering': 'crispEdges' });
     for (const t of ticks) {
       s.appendChild(svg('line', { x1: m.left, y1: y(t), x2: W - m.right, y2: y(t), class: t === 0 ? 'rt-axis' : 'rt-grid' }));
-      axisLabel(s, m.left - 6, y(t) + 4, 'end', L.fmtInt(t));
+      axisLabel(s, m.left - 6, y(t) + 4, 'end', fmtTick(t));
     }
-    const line = (key, color, dashed) => {
-      const pts = rows.map((r, i) => xc(i).toFixed(1) + ',' + y(Number(r[key]) || 0).toFixed(1)).join(' ');
-      const pl = svg('polyline', { points: pts, fill: 'none', 'stroke-width': dashed ? 2 : 3, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', class: 'rt-glow-line' });
-      pl.style.stroke = color;
-      if (dashed) pl.setAttribute('stroke-dasharray', '5 4');
-      s.appendChild(pl);
-    };
-    line('trials', NEON.cyan, true);
-    line('paying', NEON.green, false);
-    for (const i of Array.from(new Set([0, Math.floor(n / 2), n - 1]))) axisLabel(s, xc(i), H - 6, i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle', L.fmtDay(rows[i].day));
-    rows.forEach((r, i) => {
-      const hit = svg('rect', { x: m.left + i * band, y: m.top - 4, width: band, height: plotH + 4, fill: 'transparent' });
-      hit.addEventListener('pointermove', () => tipAt(tip, xc(i), W, { head: L.fmtDay(r.day), rows: [{ name: 'Paying', color: NEON.green, value: L.fmtInt(r.paying) }, { name: 'In a trial', color: NEON.cyan, value: L.fmtInt(r.trials) }] }));
-      s.appendChild(hit);
-    });
-    s.addEventListener('pointerleave', () => { tip.hidden = true; });
-    p.appendChild(s);
+    return { W, H, m, plotW, plotH, y, s };
   }
-  function barsPanel(p, tip, weeks, appleWeeks, stripeWeeks) {
+  function stepPath(xs, ys) {
+    let d = 'M' + xs[0] + ',' + ys[0];
+    for (let i = 1; i < xs.length; i++) d += 'H' + xs[i] + 'V' + ys[i];
+    return d;
+  }
+  function stepChart(p, tip, rows, series, fmtTick, aria) {
     clearSvg(p);
-    const W = Math.max(240, p.clientWidth || 600); const H = 180;
+    const n = rows.length;
+    const ticks = L.niceTicks(Math.max(1, ...rows.flatMap((r) => series.map((sr) => Number(r[sr.key]) || 0))), 4);
+    const f = frame(p, ticks, fmtTick, aria);
+    const band = f.plotW / n;
+    const x = (i) => Math.round(f.m.left + i * band);
+    const xs = rows.map((r, i) => x(i)).concat([x(n)]);
+    const w = windowNow();
+    const i0 = rows.findIndex((r) => r.day >= w.start);
+    if (i0 > 0) f.s.appendChild(svg('rect', { x: x(i0), y: f.m.top, width: x(n) - x(i0), height: f.plotH, class: 'rt-shade' }));
+    for (const sr of series) {
+      const ys = rows.map((r) => f.y(Number(r[sr.key]) || 0));
+      ys.push(ys[ys.length - 1]);
+      const d = stepPath(xs, ys);
+      if (sr.fill) { const area = svg('path', { d: d + 'V' + f.y(0) + 'H' + xs[0] + 'Z', class: 'rt-area' }); area.style.fill = sr.fill; f.s.appendChild(area); }
+      const line = svg('path', { d, fill: 'none', 'stroke-width': 4, 'stroke-linecap': 'square', 'stroke-linejoin': 'miter' });
+      line.style.stroke = sr.color;
+      f.s.appendChild(line);
+    }
+    for (const i of Array.from(new Set([0, Math.floor(n / 2), n - 1]))) axisLabel(f.s, x(i) + band / 2, f.H - 6, i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle', L.fmtDay(rows[i].day));
+    rows.forEach((r, i) => {
+      const hit = svg('rect', { x: x(i), y: f.m.top, width: Math.max(1, band), height: f.plotH, fill: 'transparent' });
+      hit.addEventListener('pointermove', () => tipAt(tip, x(i), f.W, { head: L.fmtDay(r.day), rows: series.map((sr) => ({ name: sr.name, color: sr.color, value: sr.fmt(r[sr.key]) })) }));
+      f.s.appendChild(hit);
+    });
+    f.s.addEventListener('pointerleave', () => { tip.hidden = true; });
+    p.appendChild(f.s);
+  }
+  function weeklyBars(p, tip, weeks, appleWeeks, stripeWeeks) {
+    clearSvg(p);
     const n = weeks.length;
     const appleBy = new Map((appleWeeks || []).map((r) => [r.week, r]));
     const stripeBy = new Map((stripeWeeks || []).map((r) => [r.week, Number(r.usd) || 0]));
-    const through = appleWeeks && appleWeeks.length ? appleWeeks : null;
     const bank = weeks.map((r) => L.round2((appleBy.has(r.week) ? Number(appleBy.get(r.week).usd) || 0 : 0) + (stripeBy.get(r.week) || 0)));
-    const reported = weeks.map((r) => (through ? !!(appleBy.get(r.week) || {}).reported : true));
+    const reported = weeks.map((r) => (appleWeeks && appleWeeks.length ? !!(appleBy.get(r.week) || {}).reported : true));
     const sticker = weeks.map((r) => Number(r.usd) || 0);
-    const ticks = L.niceTicks(Math.max(...sticker, ...bank, 1), 3);
-    const yMax = ticks[ticks.length - 1];
-    const m = { top: 14, right: 8, bottom: 22, left: 12 + String(L.fmtUsd(yMax)).length * 8 };
-    const plotW = W - m.left - m.right; const plotH = H - m.top - m.bottom;
-    const band = plotW / n; const bw = Math.max(4, Math.min(40, band - 6));
-    const x = (i) => m.left + i * band + (band - bw) / 2;
-    const xc = (i) => m.left + i * band + band / 2;
-    const y = (v) => m.top + plotH - (Math.max(0, v) / yMax) * plotH;
-    const s = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, width: '100%', role: 'img', 'aria-label': 'Revenue per week over the last 13 weeks: the sticker price and what reached the bank' });
-    for (const t of ticks) {
-      s.appendChild(svg('line', { x1: m.left, y1: y(t), x2: W - m.right, y2: y(t), class: t === 0 ? 'rt-axis' : 'rt-grid' }));
-      axisLabel(s, m.left - 6, y(t) + 4, 'end', L.fmtUsd(t));
-    }
+    const f = frame(p, L.niceTicks(Math.max(1, ...sticker, ...bank), 4), L.fmtUsd, 'Revenue per week over the last 13 weeks: the sticker price and what reached the bank');
+    const band = f.plotW / n; const bw = Math.max(4, Math.min(36, Math.floor(band - 6)));
+    const x = (i) => Math.round(f.m.left + i * band + (band - bw) / 2);
     weeks.forEach((r, i) => {
-      const st = sticker[i]; const bk = bank[i];
-      if (st > 0) {
-        const bar = svg('rect', { x: x(i), y: y(st), width: bw, height: y(0) - y(st), rx: 4, class: reported[i] ? 'rt-bar-sticker' : 'rt-bar-sticker rt-bar-open' });
-        bar.style.fill = NEON.magenta;
-        s.appendChild(bar);
-      }
-      if (bk > 0) {
-        const bar = svg('rect', { x: x(i) + 3, y: y(bk), width: Math.max(1, bw - 6), height: y(0) - y(bk), rx: 3, class: 'rt-bar-bank' });
-        bar.style.fill = NEON.green;
-        s.appendChild(bar);
-      }
+      if (sticker[i] > 0) { const b = svg('rect', { x: x(i), y: f.y(sticker[i]), width: bw, height: f.y(0) - f.y(sticker[i]), class: reported[i] ? 'rt-bar-sticker' : 'rt-bar-sticker rt-bar-open' }); b.style.fill = PX.dark; f.s.appendChild(b); }
+      if (bank[i] > 0) { const b = svg('rect', { x: x(i) + 4, y: f.y(bank[i]), width: Math.max(2, bw - 8), height: f.y(0) - f.y(bank[i]) }); b.style.fill = PX.green; f.s.appendChild(b); }
     });
-    for (const i of Array.from(new Set([0, Math.floor(n / 2), n - 1]))) axisLabel(s, xc(i), H - 6, i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle', 'wk of ' + L.fmtDay(weeks[i].week));
+    for (const i of Array.from(new Set([0, Math.floor(n / 2), n - 1]))) axisLabel(f.s, x(i) + bw / 2, f.H - 6, i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle', L.fmtDay(weeks[i].week));
     weeks.forEach((r, i) => {
-      const hit = svg('rect', { x: m.left + i * band, y: m.top - 4, width: band, height: plotH + 4, fill: 'transparent' });
-      hit.addEventListener('pointermove', () => tipAt(tip, xc(i), W, { head: 'Week of ' + L.fmtDay(r.week) + (reported[i] ? '' : ' · Apple reports not in'), rows: [{ name: 'Sticker price', color: NEON.magenta, value: L.fmtUsd(sticker[i]) }, { name: 'Reached the bank', color: NEON.green, value: L.fmtUsd(bank[i]) }] }));
-      s.appendChild(hit);
+      const hit = svg('rect', { x: Math.round(f.m.left + i * band), y: f.m.top, width: Math.max(1, band), height: f.plotH, fill: 'transparent' });
+      hit.addEventListener('pointermove', () => tipAt(tip, x(i), f.W, { head: 'Week of ' + L.fmtDay(r.week) + (reported[i] ? '' : ' · Apple reports not in'), rows: [{ name: 'Sticker price', color: PX.dark, value: L.fmtUsd(sticker[i]) }, { name: 'Reached the bank', color: PX.green, value: L.fmtUsd(bank[i]) }] }));
+      f.s.appendChild(hit);
     });
-    s.addEventListener('pointerleave', () => { tip.hidden = true; });
-    p.appendChild(s);
+    f.s.addEventListener('pointerleave', () => { tip.hidden = true; });
+    p.appendChild(f.s);
   }
   function failedPanel(p, words) { clearSvg(p); p.appendChild(el('p', { class: 'rt-empty', text: words })); }
-  dash.draw('chart', {
-    mount: (host) => { host.replaceChildren(); const a = panel(host, 'rt-panel-line'); const b = panel(host, 'rt-panel-bars'); return { a, b }; },
+  dash.draw('mrr-chart', {
+    mount: (host) => panel(host),
     update: (host, made) => {
-      const ps = dash.data('paying_series'); const wk = dash.data('weekly_sticker'); const wa = dash.data('weekly_apple'); const sw = dash.data('weekly_stripe');
-      if (ok(ps) && ps.data.length) linePanel(made.a.p, made.a.tip, ps.data);
-      else if (ps && ps.status === 'error') failedPanel(made.a.p, 'Paying by day did not load.');
-      else clearSvg(made.a.p);
-      if (ok(wk) && wk.data.length) barsPanel(made.b.p, made.b.tip, wk.data, ok(wa) ? wa.data : null, ok(sw) ? sw.data : []);
-      else if (wk && wk.status === 'error') failedPanel(made.b.p, 'Revenue by week did not load.');
-      else clearSvg(made.b.p);
+      const ps = dash.data('paying_series');
+      if (ok(ps) && ps.data.length) stepChart(made.p, made.tip, ps.data, [{ key: 'mrr', name: 'Recurring revenue', color: PX.green, fill: PX.dark, fmt: (v) => L.fmtUsd(v) }], L.fmtUsd, 'Recurring revenue a month at the end of each of the last 90 days');
+      else if (ps && ps.status === 'error') failedPanel(made.p, 'Recurring revenue by day did not load.');
+      else clearSvg(made.p);
     },
+  });
+  dash.draw('paying-chart', {
+    mount: (host) => panel(host),
+    update: (host, made) => {
+      const ps = dash.data('paying_series');
+      if (ok(ps) && ps.data.length) stepChart(made.p, made.tip, ps.data, [{ key: 'trials', name: 'In a trial', color: PX.teal, fmt: (v) => L.fmtInt(v) }, { key: 'paying', name: 'Paying', color: PX.green, fmt: (v) => L.fmtInt(v) }], L.fmtInt, 'Paying subscribers and trials at the end of each of the last 90 days');
+      else if (ps && ps.status === 'error') failedPanel(made.p, 'Paying by day did not load.');
+      else clearSvg(made.p);
+    },
+  });
+  dash.draw('weekly-chart', {
+    mount: (host) => panel(host),
+    update: (host, made) => {
+      const wk = dash.data('weekly_sticker'); const wa = dash.data('weekly_apple'); const sw = dash.data('weekly_stripe');
+      if (ok(wk) && wk.data.length) weeklyBars(made.p, made.tip, wk.data, ok(wa) ? wa.data : null, ok(sw) ? sw.data : []);
+      else if (wk && wk.status === 'error') failedPanel(made.p, 'Revenue by week did not load.');
+      else clearSvg(made.p);
+    },
+  });
+  /* Revenue by store: horizontal pixel bars of the window's sticker revenue. */
+  dash.draw('store-bars', (host) => {
+    const s = dash.data('by_store');
+    host.replaceChildren();
+    if (!ok(s)) { host.appendChild(el('p', { class: 'rt-empty', text: s && s.status === 'error' ? 'The store figures did not load.' : '—' })); return; }
+    const max = Math.max(1, ...s.data.map((r) => Number(r.sticker) || 0));
+    for (const r of s.data) {
+      const row = el('div', { class: 'rt-sbar', 'data-key': r.store_id });
+      row.appendChild(el('span', { class: 'rt-sbar-name', text: r.store }));
+      const track = el('span', { class: 'rt-sbar-track' });
+      const fill = el('i');
+      fill.style.width = Math.max(r.sticker > 0 ? 2 : 0, (100 * (Number(r.sticker) || 0)) / max).toFixed(1) + '%';
+      fill.style.background = STORE_COLOR[r.store_id] || PX.grey;
+      track.appendChild(fill);
+      row.appendChild(track);
+      row.appendChild(el('b', { class: 'rt-sbar-val', text: L.fmtUsd(r.sticker), 'data-chomp': r.store + ' revenue' }));
+      host.appendChild(row);
+    }
   });
 
   /* The closed sections' summary lines. */
@@ -584,5 +635,19 @@
       tr.appendChild(el('td', { class: r.status_word === 'paying' ? '' : 'rt-down', text: r.status_word }));
       body.appendChild(tr);
     }
+  });
+
+  /* Scenery and dinosaurs, from the sprite table in revtile-art.js. Scenery is drawn once; a
+     dinosaur's drawing owns its button, its droppings and its timers. */
+  dash.draw('sprite', (e) => {
+    const name = e.dataset.sprite;
+    const first = e.firstElementChild;
+    if (first && first.classList && first.classList.contains('rt-px-' + name)) return;
+    e.replaceChildren(A.svgOf(name, Number(e.dataset.scale) || 4));
+  });
+  dash.draw('dino', {
+    mount: (host) => A.mountDino(host, host.dataset.sprite, Number(host.dataset.scale) || 3),
+    update: (host, dino) => A.updateDino(dino),
+    unmount: (host, dino) => A.unmountDino(dino),
   });
 })();

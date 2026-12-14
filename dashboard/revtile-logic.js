@@ -325,8 +325,20 @@
     const r = countAt(subs, groupEvents(events), T, (s) => s === 'trial');
     return { count: r.count, by_store: r.by_store, unattributed: r.unattributed };
   }
-  /* For each of the last `days` days: paying subscribers and trials at the end of that day
-     (today: now). */
+  /* One subscription's own price as a month in USD, or null (no period, no price, no rate). */
+  function monthlyUsd(s) {
+    const p = periodOf(s), usd = priceUsd(s);
+    return p && usd !== null ? usd / p.months : null;
+  }
+  /* Recurring revenue at an instant, from the ledger: every subscription paying then (trials
+     not), its own price as a month. */
+  function mrrAt(subs, byId, T) {
+    let usd = 0;
+    for (const s of production(subs)) if (isPayingState(stateAt(s, byId.get(String(s.id)), T))) usd += num(monthlyUsd(s));
+    return round2(usd);
+  }
+  /* For each of the last `days` days: paying subscribers, trials and recurring revenue at the
+     end of that day (today: now). */
   function payingSeries(subs, events, days, today, nowMs) {
     const byId = groupEvents(events);
     const out = [];
@@ -337,9 +349,17 @@
         day,
         paying: countAt(subs, byId, T, isPayingState).count,
         trials: countAt(subs, byId, T, (s) => s === 'trial').count,
+        mrr: mrrAt(subs, byId, T),
       });
     }
     return out;
+  }
+  /* The change in recurring revenue over the window: now against the window's start. */
+  function mrrChange(subs, events, w, nowMs) {
+    const byId = groupEvents(events);
+    const start = mrrAt(subs, byId, parseKey(w.start) - 1000);
+    const end = mrrAt(subs, byId, nowMs === undefined ? endOfDayMs(w.end) : Math.min(nowMs, endOfDayMs(w.end)));
+    return { start, end, share: start > 0 ? (end - start) / start : null };
   }
 
   /* New subscribers: a subscriber whose first paid start (started or converted, the
@@ -715,7 +735,7 @@
     todayKey, addDays, diffDays, fmtDay, fmtInt, fmtDelta, fmtUsd, fmtPct, fmtMoney, weekStart, niceTicks, endOfDayMs, parseKey,
     windowDays, windowWords, windowOf, weekWindow, inWindow, inPrev, round2, median,
     isProduction, production, subscriberKey, isUnattributed, periodOf, priceUsd, groupEvents, stateAt,
-    payingAt, trialsAt, payingSeries, firstPaid, newIn, leftIn, churn, cancelsIn, trialsIn,
+    payingAt, trialsAt, payingSeries, monthlyUsd, mrrChange, firstPaid, newIn, leftIn, churn, cancelsIn, trialsIn,
     stickerIn, recurring, appleBankIn, stripeBankIn, bankIn, measuredShare, appleShare,
     weeklySticker, weeklyApple, weeklyStripe, joinedLeft, subscribersTable, byStore, heroWords,
   };
