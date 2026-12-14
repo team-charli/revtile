@@ -7,3 +7,4 @@ dist/
 .DS_Store
 .superpowers/
 worker/test/fixtures/apple-test-chain/*.key.pem.tmp
+generated_images/

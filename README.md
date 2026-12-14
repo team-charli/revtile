@@ -76,11 +76,11 @@ To ask whether someone is paying, have your server call `GET /entitlement/<user 
 { "paying": true, "store": "apple", "productId": "pro_monthly", "until": "2027-01-14T08:00:00Z" }
 ```
 
-A purchase without a user id is still kept, and shows as unattributed on the dashboard.
+A purchase without a user id is still kept, and shows as unattributed on the dashboard. The `userId` you send to `/apple/verify` or `/google/verify` is a claim your app makes, and RevTile uses it only when the store carries no account token. `appAccountToken` and `obfuscatedAccountId` are what bind a purchase to a user. Have your server, not the device, call the verify routes if that matters to you.
 
 ## The paying rule
 
-A subscription counts as paying while it is a production subscription in a live state (active, trialing or in a billing grace period) and its period, or its grace period, is still ahead. Cancelling stops renewal, not access: a cancelled subscription keeps paying until its period ends. A refund ends it at once. Sandbox purchases are recorded and never counted. A daily check re-reads, from the store, any subscription whose period ended without a renewal, so a missed notification gets caught the next morning.
+A subscription counts as paying while it is a production subscription in a live state (active, trialing or in a billing grace period) and its period, or its grace period, is still ahead. Cancelling stops renewal, not access: a cancelled subscription keeps paying until its period ends. A refund ends it at once. Sandbox purchases are recorded and never counted. Because stores renew a little after the period ends (Stripe charges about an hour later, Play and Apple around expiry), an auto-renewing subscription stays paying for a renewal lag of 24 hours past its period, then stops unless the renewal arrives. The lag is the Worker var `RENEWAL_LAG_HOURS`, and `0` turns it off. A subscription set not to renew gets no lag. Every 6 hours the Worker re-reads, from its store, any live subscription whose period ended without a renewal (after 6 hours for Stripe, 12 for Apple and Play). That way a missed renewal is caught before the lag runs out.
 
 ## Project layout
 

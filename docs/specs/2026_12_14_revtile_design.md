@@ -199,7 +199,7 @@ chat transcript beyond what the developer pastes.
 3. A proof instance runs end to end on the owner's Cloudflare account: deployed by the
    skill itself, with a Stripe test-mode webhook and an App Store sandbox test
    notification arriving and showing on a RevTile dashboard created from the
-   zach.greco Claude account. Play's test notification is sent if a Play
+   owner's Claude account. Play's test notification is sent if a Play
    service account is on hand.
 4. The repository is public at `team-charli/revtile`, MIT, tagged `v1.0.0`, with the
    themed README and the tagline.

@@ -5,8 +5,11 @@
 import { need, parseArgs } from './lib/args'
 import { d1Query } from './d1'
 
-export const LAST_SQL = `SELECT store, max(received_at) AS last_received, count(*) AS events_7d
-  FROM events WHERE received_at > strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-7 days') GROUP BY store`
+/** The last time each store's pipe delivered a verified message (any kind,
+ *  test notifications included), and how many changes it brought in 7 days. */
+export const LAST_SQL = `SELECT p.store AS store, p.last_seen_at AS last_received, p.last_kind AS last_kind,
+    (SELECT count(*) FROM events e WHERE e.store = p.store AND e.received_at > strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-7 days')) AS events_7d
+  FROM pipe_seen p`
 
 export function ago(iso: string | null, nowMs: number): string {
   if (!iso) return 'never'
@@ -19,9 +22,9 @@ if (import.meta.main) {
   const url = need(args, 'worker-url').replace(/\/$/, '')
   const health = await fetch(`${url}/health`).then((r) => r.status).catch(() => 0)
   console.log(`${health === 200 ? '🦖' : '💀'} Worker ${url}: ${health === 200 ? 'answering' : `not answering (${health || 'no connection'})`}`)
-  const rows = await d1Query<{ store: string; last_received: string; events_7d: number }>(need(args, 'worker-dir'), args.database ?? 'revtile', LAST_SQL)
+  const rows = await d1Query<{ store: string; last_received: string; last_kind: string; events_7d: number }>(need(args, 'worker-dir'), args.database ?? 'revtile', LAST_SQL)
   for (const store of ['apple', 'google_play', 'stripe']) {
     const r = rows.find((x) => x.store === store)
-    console.log(`   ${store.padEnd(11)} last notification ${ago(r?.last_received ?? null, Date.now())}${r ? ` · ${r.events_7d} in 7 days` : ''}`)
+    console.log(`   ${store.padEnd(11)} pipe last seen ${ago(r?.last_received ?? null, Date.now())}${r ? ` (${r.last_kind}) · ${r.events_7d} changes in 7 days` : ''}`)
   }
 }
