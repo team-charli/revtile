@@ -69,6 +69,96 @@ and this plan argues from it.
 
 Each line has a test in the task that owns it (Tasks 3, 3, 9, 3 and 6).
 
+## Getting through review: what charli-mobile learned
+
+These come from Charli's own store sittings (memory notes `app-review-sitting-facts`,
+`apple-rejection-2-312c`, `play-console-first-publish-mechanics`,
+`asc-app-privacy-label-gui-mechanics`, `asc-review-submit-mechanics`) and
+`apps/charli-mobile/app.config.ts`. Each one is a requirement for Tasks 9, 11 and 13.
+
+**In the build (Task 9 config, Task 11 code):**
+
+- `ios.infoPlist.ITSAppUsesNonExemptEncryption: false`, so export compliance
+  never blocks a build.
+- `ios.privacyManifests`:
+  - `NSPrivacyTracking: false`, no tracking domains, and no collected data types,
+    because the app sends nothing to Charli.
+  - Declare the required-reason APIs the app's own code uses. Expo modules ship
+    their own manifests.
+  - Read Expo's push-token privacy note before settling the label (Expo sees the
+    device push token).
+- `NSCameraUsageDescription`: "RevTile uses the camera only to scan the pairing
+  code from your own RevTile server."
+- `supportsTablet: false`. Apple's reviewer also opens the app on an iPad (the
+  Sept 2026 rejection was on an iPad Air). An iPhone-only app runs there in
+  compatibility mode, with no iPad layout to break.
+- Android: no `AD_ID` permission (`android.blockedPermissions` if a library adds
+  it). The only permissions are `POST_NOTIFICATIONS` and `CAMERA`, so no high-risk
+  permission declaration is needed.
+- **Apple's automated pass runs in a VM whose network silently drops idle
+  connections.** A POST sent after a minute of idling can fail with "network
+  connection lost" before it ever reaches the server. Charli's fix was one retry
+  (`b0de99bcb`). `DeviceApi` and `/demo/pair` retry once, after 300 ms, on a
+  transport error, never on an HTTP answer. A test pins it.
+- **Review devices are memory-starved** (an iPhone SE with 3 GB, under thermal
+  stress). The dinosaurs stay light: one interval per dinosaur, SVG rects, no
+  images in memory. Measure the memory footprint in the simulator during Task 11.
+- **Reviewers arrive fresh, never with earlier state, and need no login.** "See
+  the demo" must work cold, on a first launch, with notification permission
+  denied, and show non-zero numbers. A test notification from Settings proves the
+  push path.
+- Google's pre-launch automation runs the app from Google's network before the
+  human review, so the demo button must work for it too.
+
+**In App Store Connect (Task 13):**
+
+- Creating the app record is GUI-only, signed in as the Account Holder
+  (zach.greco), not the Marketing account `apple_ads_account@charli.chat`, whose
+  pages show no Edit controls. Open the account menu first.
+- The App Privacy label is GUI-only, set on the same session: "Data Not
+  Collected", unless Expo's note says otherwise.
+- The review notes say:
+  - the app is a companion to a self-hosted server;
+  - "See the demo" pairs with a demo server, with no login;
+  - Settings → "Send a test notification" shows the push;
+  - a link to the Task 11 walkthrough recording.
+
+  Set `demoAccountRequired: false`.
+- Subtitles cannot contain "→" (Apple answers 409).
+- Fill in the age rating questionnaire, with no objectionable content.
+- `ascelerate apps review submit … --yes` can 409 after doing most of the work.
+  Finish with `PATCH /v1/reviewSubmissions/<id> {submitted:true}`, then confirm
+  with `ascelerate apps review status`.
+- **After approval, check that the app is actually for sale.** Charli 1.0 sat
+  READY_FOR_SALE for a week with no availability record, so it was in no store.
+  - Create availability for all 175 territories (`POST /v2/appAvailabilities`,
+    `availableInNewTerritories: true`) before submission.
+  - Probe `itunes.apple.com/lookup?bundleId=chat.charli.revtile&t=<now>` until
+    it answers.
+  - Release type is After Approval. Watch for PENDING_DEVELOPER_RELEASE.
+- Store state is quoted only from a live `ascelerate apps versions` / `review
+  status` read, naming Apple as the reviewer.
+
+**In the Play Console (Task 13):**
+
+- Creating the app and the first production release plus "Send for review" are
+  Console-only. On a draft app the API accepts only draft releases. Use the
+  Claude-in-Chrome tab or the Claude.app browser pane, which renders the lazily
+  loaded forms.
+- The App content declarations have no API. Set them as follows:
+  - Data safety: import a CSV (export the template, fill it, import, walk Next to
+    Preview, Save).
+  - Content rating.
+  - Target audience: 18+, developers.
+  - Sign in details: "No restricted access", and describe "See the demo".
+  - Ads: No.
+  - Advertising ID: No, a declaration required for targetSdk ≥ 33.
+- Org accounts are exempt from the 12-tester / 14-day closed-test rule.
+- Play edits are exclusive. Run no Play API call while `eas submit` uploads, and
+  watch progress with `eas status --json` only.
+- EAS's draft release name can be stale. The production release names itself
+  from `versionName`.
+
 ## Correction to the spec (ruling)
 
 The spec has `revtile products sync` read Apple names from the App Store Connect
@@ -431,9 +521,18 @@ These steps touch outward systems. Each is named to the owner before it runs.
   - Expected: `revtile status` against the proof server shows them in sandbox counts.
 - [ ] **Step 2: Builds.**
   - Create the Expo project `revtile` under `charli_expo` and set `EAS_PROJECT_ID`.
-  - Upload push credentials (`eas credentials`): the APNs key on Charli Family Corporation's team, and an FCM v1 service account for a new Firebase project. Ask the owner before creating the Firebase project.
+  - Upload push credentials (`eas credentials`): the APNs key on Charli Family Corporation's team, and an FCM v1 service account for a new Firebase project `revtile`, which Claude creates (owner, 2026-12-14). The project's Android app is `chat.charli.revtile`.
   - Run `eas build --platform all --profile preview`, then `eas submit` to TestFlight and Play internal testing.
-- [ ] **Step 3: Real phones (owner).** The owner installs both builds and pairs them with `revtile phone`. A Stripe test purchase must put a notification on both phones, and so must an Apple sandbox test notification. The owner screenshots one for the README, and it goes to `docs/art/revtile-notification.png`.
+- [ ] **Step 3: Devices (Claude).**
+  - Claude installs the builds on the iOS Simulator (Apple-silicon simulators receive real remote pushes) and on an Android emulator with Google Play services (real FCM).
+  - Claude pairs each with `revtile phone`.
+  - A Stripe test purchase and an Apple sandbox test notification must each put a notification on both.
+  - Claude takes the README screenshot, `docs/art/revtile-notification.png`.
+  - If Expo will not issue a push token on the simulator, the iOS end-to-end check moves to the owner's TestFlight install when the owner next opens it. In that case the simulator screenshot uses `xcrun simctl push` with the exact payload `notifyDevices` sends. That is never a blocker.
 - [ ] **Step 4: Triceratops.** Run `docker compose up` locally, pair the simulator, trigger a Stripe test webhook, and check that the notification arrives.
-- [ ] **Step 5: Listings.** Draft the store listing copy, the screenshots, the privacy answers (no data collected) and the App Review notes (the demo button) for both stores, and show them to the owner. Submission waits for the owner's word to ship.
+- [ ] **Step 5: Listings (Claude).**
+  - Write the listing copy, the screenshots, the privacy answers and the review notes for both stores, following "Getting through review" above.
+  - Set up both store records up to the point of submission.
+  - Then stop and tell the owner it is ready.
+  - Submission happens on the owner's single word: "ship".
 - [ ] **Step 6: After both listings are live** and the owner gives the word: merge `phone` to `main`, tag `v1.3.0`, run `scripts/release.ts` (binaries and the brew formula), and leave npm publish to the owner.
