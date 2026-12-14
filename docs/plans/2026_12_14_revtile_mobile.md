@@ -492,7 +492,8 @@ wrong: one more question during setup.
   - unpairing returns to the pair screen.
 
   Record it with `mcp__show-your-work__show_video`.
-- [ ] **Step 3: Commit** `feat(mobile): home, feed, who, settings and pairing screens`.
+- [ ] **Step 3: App Store readiness (owner, 2026-12-14).** Run the `appstore-review` skill on `mobile/`. Fix every rejection-risk finding (test first where it is code), and ledger every finding that is set aside, with its reason.
+- [ ] **Step 4: Commit** `feat(mobile): home, feed, who, settings and pairing screens`.
 
 ### Task 12: Skill, docs, versions
 
@@ -530,6 +531,7 @@ These steps touch outward systems. Each is named to the owner before it runs.
   - Claude takes the README screenshot, `docs/art/revtile-notification.png`.
   - If Expo will not issue a push token on the simulator, the iOS end-to-end check moves to the owner's TestFlight install when the owner next opens it. In that case the simulator screenshot uses `xcrun simctl push` with the exact payload `notifyDevices` sends. That is never a blocker.
 - [ ] **Step 4: Triceratops.** Run `docker compose up` locally, pair the simulator, trigger a Stripe test webhook, and check that the notification arrives.
+- [ ] **Step 4b: App Store readiness, again.** Rerun `appstore-review` on the final build's code, before the store records are filled in. Expected: no open high-severity finding.
 - [ ] **Step 5: Listings (Claude).**
   - Write the listing copy, the screenshots, the privacy answers and the review notes for both stores, following "Getting through review" above.
   - Set up both store records up to the point of submission.
