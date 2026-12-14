@@ -11,6 +11,7 @@ import { products } from './products'
 import { quickstart } from './quickstart'
 import { status } from './status'
 import { subs } from './subs'
+import { up } from './up'
 import { who } from './who'
 
-export const COMMANDS: readonly Command[] = [quickstart, login, logout, status, who, subs, events, doctor, phone, products, importCmd, exportCmd, dashboard]
+export const COMMANDS: readonly Command[] = [quickstart, up, login, logout, status, who, subs, events, doctor, phone, products, importCmd, exportCmd, dashboard]

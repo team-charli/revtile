@@ -3,7 +3,7 @@
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { Io } from '../src/io'
+import type { ExecResult, Io } from '../src/io'
 
 export interface TestIo extends Io {
   out(): string
@@ -16,6 +16,8 @@ export interface TestIo extends Io {
   ctrlC(): void
   /** The prompts the command showed for hidden input. */
   prompts: string[]
+  /** Every program the command ran, in order (exec and spawnDetached). */
+  runs: { cmd: string; args: string[]; cwd: string; detached: boolean }[]
 }
 
 export interface TestIoOptions {
@@ -29,6 +31,10 @@ export interface TestIoOptions {
   now?: number
   /** Called on every sleep, after it is counted; a test can ctrlC() from here. */
   onSleep?: (io: TestIo, count: number) => void | Promise<void>
+  /** Stands in for the network. */
+  fetch?: (input: string, init?: RequestInit) => Promise<Response>
+  /** Answers each program run; the default exits 0 with no output. */
+  exec?: (cmd: string, args: readonly string[], cwd: string) => ExecResult | Promise<ExecResult>
 }
 
 export function tempHome(): string {
@@ -51,7 +57,7 @@ export function makeIo(opts: TestIoOptions = {}): TestIo {
     stdinIsTTY: opts.typed !== undefined,
     readStdin: async () => opts.stdin ?? '',
     promptHidden: async (q) => { io.prompts.push(q); return opts.typed ?? '' },
-    fetch: (input, init) => fetch(input, init),
+    fetch: (input, init) => (opts.fetch ?? fetch)(input, init),
     now: () => opts.now ?? Date.now(),
     sleep: async (ms, signal) => {
       io.sleeps.push(ms)
@@ -67,6 +73,12 @@ export function makeIo(opts: TestIoOptions = {}): TestIo {
     sleeps: [],
     prompts: [],
     ctrlC: () => ctrl.abort(),
+    runs: [],
+    exec: async (cmd, args, o) => {
+      io.runs.push({ cmd, args: [...args], cwd: o.cwd, detached: false })
+      return opts.exec ? await opts.exec(cmd, args, o.cwd) : { code: 0, output: '' }
+    },
+    spawnDetached: (cmd, args, o) => { io.runs.push({ cmd, args: [...args], cwd: o.cwd, detached: true }) },
   }
   return io
 }

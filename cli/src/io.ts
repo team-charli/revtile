@@ -2,6 +2,7 @@
  *  clock and the network. `realIo()` is the process's own. Node APIs only, so the npm build runs
  *  under Node as well as Bun. */
 import { spawn } from 'node:child_process'
+import { closeSync, openSync } from 'node:fs'
 import { homedir } from 'node:os'
 
 export interface Io {
@@ -27,6 +28,15 @@ export interface Io {
   interrupt(): AbortSignal
   /** Opens a URL in the default browser; failures are the caller's to ignore. */
   openUrl(url: string): void
+  /** Runs a program to the end: its exit code and its stdout and stderr together. Never a shell. */
+  exec(cmd: string, args: readonly string[], opts: { cwd: string }): Promise<ExecResult>
+  /** Starts a program that outlives this one, its output appended to `log`. */
+  spawnDetached(cmd: string, args: readonly string[], opts: { cwd: string; log: string }): void
+}
+
+export interface ExecResult {
+  code: number
+  output: string
 }
 
 export class CliError extends Error {
@@ -113,6 +123,21 @@ export function realIo(): Io {
         child.on('error', () => { /* no browser opener: the URL is printed anyway */ })
         child.unref()
       } catch { /* the URL is printed anyway */ }
+    },
+    exec: (cmd, args, opts) => new Promise((resolve) => {
+      let output = ''
+      const child = spawn(cmd, [...args], { cwd: opts.cwd, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
+      child.stdout.on('data', (d: Buffer) => { output += d.toString('utf8') })
+      child.stderr.on('data', (d: Buffer) => { output += d.toString('utf8') })
+      child.on('error', (err) => { resolve({ code: 127, output: output + String(err) }) })
+      child.on('close', (code) => { resolve({ code: code ?? 1, output }) })
+    }),
+    spawnDetached: (cmd, args, opts) => {
+      const fd = openSync(opts.log, 'a', 0o600)
+      try {
+        const child = spawn(cmd, [...args], { cwd: opts.cwd, stdio: ['ignore', fd, fd], detached: true, windowsHide: true })
+        child.unref()
+      } finally { closeSync(fd) }
     },
   }
 }
