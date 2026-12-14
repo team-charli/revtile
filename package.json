@@ -1,0 +1,11 @@
+{
+  "name": "revtile",
+  "private": true,
+  "description": "Only dinosaurs stand between you and your money.",
+  "license": "MIT",
+  "workspaces": ["worker", "dashboard"],
+  "scripts": {
+    "test": "bun run --filter '*' test",
+    "typecheck": "bun run --filter '*' typecheck"
+  }
+}

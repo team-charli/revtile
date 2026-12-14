@@ -1,0 +1,19 @@
+/** Every binding and secret the RevTile Worker reads. A store is enabled when
+ *  its secrets are set; its routes answer 404 until then. */
+export interface Env {
+  DB: D1Database
+  ENTITLEMENT_TOKEN: string
+  POSTHOG_HOST?: string
+  POSTHOG_PROJECT_API_KEY?: string
+  APPLE_BUNDLE_ID?: string
+  APPLE_ISSUER_ID?: string
+  APPLE_KEY_ID?: string
+  APPLE_PRIVATE_KEY?: string
+  GOOGLE_PLAY_PACKAGE_NAME?: string
+  GOOGLE_SERVICE_ACCOUNT_JSON?: string
+  GOOGLE_PUBSUB_AUDIENCE?: string
+  GOOGLE_PUBSUB_SERVICE_ACCOUNT?: string
+  GOOGLE_PUBSUB_SUBSCRIPTION?: string
+  STRIPE_SECRET_KEY?: string
+  STRIPE_WEBHOOK_SECRET?: string
+}

@@ -1,0 +1,22 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // RevTile runs on YOUR Cloudflare account. `/revtile setup` fills in the
+  // database id; nothing here names anyone else's account.
+  "name": "revtile",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-03-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "revtile",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "triggers": { "crons": ["17 6 * * *"] },
+  "vars": {
+    "POSTHOG_HOST": "https://us.i.posthog.com"
+  }
+}
