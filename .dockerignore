@@ -7,3 +7,5 @@ generated_images
 docs
 skills
 **/test
+cli/bin
+cli/dist

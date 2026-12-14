@@ -1,0 +1,30 @@
+{
+  "name": "revtile",
+  "version": "1.2.0",
+  "description": "The RevTile CLI: operate your own self-hosted RevTile (Raptor or Triceratops Mode) and open its dashboard. Only dinosaurs stand between you and your money.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "revtile": "./dist/revtile.js"
+  },
+  "files": ["dist/revtile.js"],
+  "engines": {
+    "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/team-charli/revtile.git",
+    "directory": "cli"
+  },
+  "keywords": ["revtile", "subscriptions", "revenuecat", "app-store", "google-play", "stripe", "cli", "dashboard"],
+  "scripts": {
+    "build": "bun build ./src/cli.ts --target=node --outfile=dist/revtile.js && chmod +x dist/revtile.js",
+    "compile": "bun scripts/compile.ts",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.0",
+    "typescript": "~6.0.3"
+  }
+}

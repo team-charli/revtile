@@ -10,6 +10,7 @@ COPY package.json bun.lock ./
 COPY worker/package.json worker/
 COPY dashboard/package.json dashboard/
 COPY server/package.json server/
+COPY cli/package.json cli/
 RUN bun install --frozen-lockfile --production
 
 COPY worker/ worker/

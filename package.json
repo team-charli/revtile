@@ -3,7 +3,7 @@
   "private": true,
   "description": "Only dinosaurs stand between you and your money.",
   "license": "MIT",
-  "workspaces": ["worker", "dashboard", "server"],
+  "workspaces": ["worker", "dashboard", "server", "cli"],
   "scripts": {
     "test": "bun run --filter '*' test",
     "typecheck": "bun run --filter '*' typecheck"

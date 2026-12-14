@@ -13,5 +13,5 @@
     "resolveJsonModule": true,
     "isolatedModules": true
   },
-  "include": ["build-docs.ts", "test/**/*", "vitest.config.ts"]
+  "include": ["build-docs.ts", "page.ts", "test/**/*", "vitest.config.ts"]
 }

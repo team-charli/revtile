@@ -1,0 +1,186 @@
+/** A stand-in for a RevTile's admin API (the plan's table), on Bun.serve: the routes, their JSON
+ *  shapes, bearer auth, and a record of every request so tests can check what the CLI sent. */
+
+export const TOKEN = 'rt_admin_fake_token_1234567890abcdef'
+
+export interface SeenRequest {
+  method: string
+  path: string
+  query: Record<string, string>
+  auth: string | null
+  body: unknown
+}
+
+export interface FakeSub {
+  id: string; userId: string | null; store: string; storeRef: string; productId: string; status: string
+  periodStart: string | null; periodEnd: string | null; graceUntil: string | null; autoRenew: boolean
+  priceMicros: number | null; currency: string | null; environment: string; createdAt: string; updatedAt: string
+}
+export interface FakeEvent {
+  id: string; subscriptionId: string; store: string; type: string; storeType: string; occurredAt: string
+  receivedAt: string; priceMicros: number | null; currency: string | null; userId: string | null; productId: string; environment: string
+}
+
+export interface FakeState {
+  status: Record<string, unknown>
+  subscriptions: FakeSub[]
+  events: FakeEvent[]
+  /** /admin/events treats `since` as >= when true (the CLI must not print an event twice), > when false. */
+  sinceInclusive: boolean
+  pipes: unknown
+  datasets: Record<string, unknown>
+  /** Pages /admin/import/stripe hands out, by cursor ('' for the first). */
+  stripePages: Record<string, { imported: number; skipped: number; nextCursor: string | null }>
+  applePages: Record<string, { replayed: number; skipped: number; paginationToken: string | null }>
+  healthStatus: number
+  /** The most rows any page hands out, so tests can make the CLI page. */
+  pageCap: number
+}
+
+export interface FakeAdmin {
+  url: string
+  requests: SeenRequest[]
+  state: FakeState
+  stop(): void
+}
+
+const H = 3_600_000
+const D = 24 * H
+export function iso(ms: number): string {
+  return new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z')
+}
+
+export function sampleState(now = Date.now()): FakeState {
+  const sub = (i: number, over: Partial<FakeSub>): FakeSub => ({
+    id: `sub_${i}`, userId: `user-${i}`, store: 'stripe', storeRef: `sub_ref_${i}`, productId: 'pro_monthly', status: 'active',
+    periodStart: iso(now - 2 * D), periodEnd: iso(now + 28 * D), graceUntil: null, autoRenew: true,
+    priceMicros: 59_990_000, currency: 'USD', environment: 'production', createdAt: iso(now - 2 * D), updatedAt: iso(now - i * H), ...over,
+  })
+  const ev = (i: number, over: Partial<FakeEvent>): FakeEvent => ({
+    id: `ev_${i}`, subscriptionId: 'sub_1', store: 'stripe', type: 'started', storeType: 'customer.subscription.created',
+    occurredAt: iso(now - (10 - i) * H), receivedAt: iso(now - (10 - i) * H), priceMicros: 59_990_000, currency: 'USD',
+    userId: 'user-1', productId: 'pro_monthly', environment: 'production', ...over,
+  })
+  return {
+    status: {
+      now_utc: iso(now), version: '1.2.0', mode: 'raptor',
+      new_5h: 2, new_5h_apple: 1, new_5h_play: 0, new_5h_stripe: 1,
+      new_12h: 4, new_12h_apple: 2, new_12h_play: 1, new_12h_stripe: 1,
+      new_24h: 7, new_24h_apple: 3, new_24h_play: 2, new_24h_stripe: 2,
+      new_prev_24h: 5, new_prev_24h_apple: 2, new_prev_24h_play: 1, new_prev_24h_stripe: 2,
+      paying: 1234, paying_apple: 517, paying_play: 301, paying_stripe: 416,
+      unattributed: 3, wont_renew: 21, grace: 4, past_due: 2, new_28d: 96, ended_28d: 17,
+      trials_active: 38, trials_started_today: 6, trials_end_7d: 11, trials_wont_renew: 5, trials_converted_28d: 29, trials_ended_28d: 8,
+    },
+    subscriptions: [
+      sub(1, { store: 'apple', productId: 'pro_yearly', priceMicros: 599_990_000 }),
+      sub(2, { store: 'google_play', productId: 'pro_monthly', status: 'grace', graceUntil: iso(now + 3 * D), currency: 'EUR', priceMicros: 9_990_000 }),
+      sub(3, { userId: null, status: 'trialing', priceMicros: 0 }),
+      sub(4, { status: 'expired', autoRenew: false, periodEnd: iso(now - 5 * D) }),
+      sub(5, { environment: 'sandbox', store: 'apple' }),
+    ],
+    events: [
+      ev(1, { type: 'trial_started', priceMicros: 0 }),
+      ev(2, { type: 'converted' }),
+      ev(3, { id: 'ev_3', subscriptionId: 'sub_2', store: 'google_play', type: 'billing_issue', storeType: 'SUBSCRIPTION_IN_GRACE_PERIOD', userId: 'user-2', currency: 'EUR', priceMicros: 9_990_000 }),
+      ev(4, { subscriptionId: 'sub_1', store: 'apple', type: 'renewed', storeType: 'DID_RENEW', productId: 'pro_yearly', priceMicros: 599_990_000 }),
+    ],
+    sinceInclusive: false,
+    pipes: {
+      items: [
+        { store: 'apple', enabled: true, lastSeenAt: iso(now - 3 * H), lastKind: 'DID_RENEW', events7d: 12 },
+        { store: 'google_play', enabled: false, lastSeenAt: null, lastKind: null, events7d: 0 },
+        { store: 'stripe', enabled: true, lastSeenAt: iso(now - 9 * D), lastKind: 'customer.subscription.updated', events7d: 0 },
+      ],
+    },
+    datasets: {
+      live: { status: 'ok', columns: ['paying'], rows: [{ paying: 1234 }] },
+      subscriptions: { status: 'ok', columns: ['id'], rows: [] },
+      events: { status: 'ok', columns: ['subscription_id'], rows: [] },
+    },
+    stripePages: {
+      '': { imported: 100, skipped: 0, nextCursor: 'sub_100' },
+      sub_100: { imported: 98, skipped: 2, nextCursor: 'sub_200' },
+      sub_200: { imported: 40, skipped: 1, nextCursor: null },
+    },
+    applePages: {
+      '': { replayed: 20, skipped: 3, paginationToken: 'tok_1' },
+      tok_1: { replayed: 7, skipped: 0, paginationToken: null },
+    },
+    healthStatus: 200,
+    pageCap: 500,
+  }
+}
+
+export function fakeAdmin(state: FakeState = sampleState(), token = TOKEN): FakeAdmin {
+  const requests: SeenRequest[] = []
+  const json = (body: unknown, status = 200): Response => Response.json(body, { status })
+
+  const server = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    async fetch(req) {
+      const url = new URL(req.url)
+      let body: unknown = null
+      if (req.method === 'POST') { try { body = await req.json() } catch { body = null } }
+      const auth = req.headers.get('authorization')
+      requests.push({ method: req.method, path: url.pathname, query: Object.fromEntries(url.searchParams), auth, body })
+
+      if (url.pathname === '/health') return json({ ok: true, name: 'revtile' }, state.healthStatus)
+      if (!url.pathname.startsWith('/admin/')) return json({ error: 'not found' }, 404)
+      if (auth !== `Bearer ${token}`) return json({ error: 'unauthorized' }, 401)
+
+      const p = url.pathname.slice('/admin'.length)
+      const q = url.searchParams
+      if (req.method === 'GET' && p === '/status') return json(state.status)
+      if (req.method === 'GET' && p.startsWith('/users/')) {
+        const userId = decodeURIComponent(p.slice('/users/'.length))
+        const subs = state.subscriptions.filter((s) => s.userId === userId)
+        const ids = new Set(subs.map((s) => s.id))
+        const events = state.events.filter((e) => ids.has(e.subscriptionId)).sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
+        const live = subs.find((s) => s.environment === 'production' && ['active', 'trialing', 'grace'].includes(s.status))
+        const entitlement = live
+          ? { paying: true, store: live.store, productId: live.productId, until: live.graceUntil && live.periodEnd && live.graceUntil > live.periodEnd ? live.graceUntil : live.periodEnd }
+          : { paying: false, store: null, productId: null, until: null }
+        return json({ entitlement, subscriptions: subs, events })
+      }
+      if (req.method === 'GET' && p === '/subscriptions') {
+        let items = [...state.subscriptions].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+        if (q.get('store')) items = items.filter((s) => s.store === q.get('store'))
+        if (q.get('status')) items = items.filter((s) => s.status === q.get('status'))
+        if (q.get('environment')) items = items.filter((s) => s.environment === q.get('environment'))
+        const limit = Math.min(state.pageCap, Number(q.get('limit') ?? 100))
+        const start = q.get('cursor') ? Number(q.get('cursor')) : 0
+        const page = items.slice(start, start + limit)
+        const next = start + limit < items.length ? String(start + limit) : null
+        return json({ items: page, nextCursor: next })
+      }
+      if (req.method === 'GET' && p === '/events') {
+        const since = q.get('since')
+        const limit = Math.min(state.pageCap, Number(q.get('limit') ?? 100))
+        const sorted = [...state.events].sort((a, b) => a.receivedAt.localeCompare(b.receivedAt))
+        const after = since ? sorted.filter((e) => (state.sinceInclusive ? e.receivedAt >= since : e.receivedAt > since)) : sorted
+        const items = after.slice(0, limit)
+        const last = items[items.length - 1]
+        return json({ items, lastReceivedAt: last ? last.receivedAt : since })
+      }
+      if (req.method === 'GET' && p === '/pipes') return json(state.pipes)
+      if (req.method === 'GET' && p.startsWith('/datasets/')) {
+        const id = decodeURIComponent(p.slice('/datasets/'.length))
+        return json(state.datasets[id] ?? { status: 'missing' })
+      }
+      if (req.method === 'POST' && p === '/import/stripe') {
+        const cursor = body && typeof body === 'object' && 'cursor' in body && typeof body.cursor === 'string' ? body.cursor : ''
+        const page = state.stripePages[cursor]
+        return page ? json(page) : json({ error: `no page ${cursor}` }, 400)
+      }
+      if (req.method === 'POST' && p === '/import/apple') {
+        const token = body && typeof body === 'object' && 'paginationToken' in body && typeof body.paginationToken === 'string' ? body.paginationToken : ''
+        const page = state.applePages[token]
+        return page ? json(page) : json({ error: `no page ${token}` }, 400)
+      }
+      return json({ error: 'not found' }, 404)
+    },
+  })
+  return { url: `http://127.0.0.1:${server.port}`, requests, state, stop: () => { void server.stop(true) } }
+}

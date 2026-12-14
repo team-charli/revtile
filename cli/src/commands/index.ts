@@ -1,0 +1,13 @@
+/** Every command, in the order `revtile help` lists them. */
+import type { Command } from '../command'
+import { dashboard } from './dashboard'
+import { doctor } from './doctor'
+import { events } from './events'
+import { exportCmd } from './export'
+import { importCmd } from './import'
+import { login, logout } from './login'
+import { status } from './status'
+import { subs } from './subs'
+import { who } from './who'
+
+export const COMMANDS: readonly Command[] = [login, logout, status, who, subs, events, doctor, importCmd, exportCmd, dashboard]

@@ -1,0 +1,66 @@
+/** The admin API client: bearer auth on every call, JSON both ways, and errors that say what to do. */
+import type { Target } from './config'
+import { CliError, type Io } from './io'
+import { isRecord } from './records'
+
+export type Query = Record<string, string | number | undefined>
+
+function withQuery(path: string, query: Query = {}): string {
+  const q = new URLSearchParams()
+  for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== '') q.set(k, String(v))
+  const s = q.toString()
+  return s ? `${path}?${s}` : path
+}
+
+function messageOf(body: unknown, text: string): string {
+  if (isRecord(body)) {
+    for (const k of ['error', 'message', 'detail']) {
+      const v = body[k]
+      if (typeof v === 'string' && v) return v
+    }
+  }
+  return text.trim().slice(0, 200) || '(no body)'
+}
+
+export class Admin {
+  constructor(private readonly io: Io, readonly target: Target) {}
+
+  get(path: string, query?: Query): Promise<unknown> {
+    return this.call('GET', withQuery(path, query))
+  }
+
+  post(path: string, body: unknown): Promise<unknown> {
+    return this.call('POST', path, body)
+  }
+
+  private async call(method: string, path: string, body?: unknown): Promise<unknown> {
+    const url = this.target.url + path
+    const headers: Record<string, string> = { authorization: `Bearer ${this.target.token}`, accept: 'application/json' }
+    const init: RequestInit = { method, headers }
+    if (body !== undefined) {
+      headers['content-type'] = 'application/json'
+      init.body = JSON.stringify(body)
+    }
+    let res: Response
+    try {
+      res = await this.io.fetch(url, init)
+    } catch (err) {
+      throw new CliError(`Could not reach ${this.target.url}: ${err instanceof Error ? err.message : String(err)}`, 1, true)
+    }
+    const text = await res.text()
+    let parsed: unknown = null
+    try { parsed = text ? JSON.parse(text) : null } catch { /* not JSON */ }
+    if (res.status === 401 || res.status === 403) {
+      throw new CliError(`${this.target.url} refused the admin token. Run \`revtile login ${this.target.url}\` with the current ADMIN_TOKEN.`)
+    }
+    if (res.status === 404 && path.startsWith('/admin/') && !(isRecord(parsed) && parsed.status === 'missing')) {
+      throw new CliError(
+        `${this.target.url} has no admin API at ${path.split('?')[0]}: set ADMIN_TOKEN on your RevTile ` +
+        '(a Worker secret, or the server\'s env in Triceratops Mode) and run RevTile 1.2.0 or later.',
+      )
+    }
+    if (!res.ok) throw new CliError(`${this.target.url} answered ${res.status} to ${method} ${path.split('?')[0]}: ${messageOf(parsed, text)}`, 1, res.status >= 500)
+    if (parsed === null && text) throw new CliError(`${this.target.url} answered ${method} ${path.split('?')[0]} with something that is not JSON.`)
+    return parsed
+  }
+}
