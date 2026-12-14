@@ -51,3 +51,10 @@ Worker: `worker/test/admin.test.ts` (auth, each route's shape, the import idempo
 ## Docs
 
 README "The CLI" section (install: release binaries, `npm i -g revtile`, `bunx revtile`), SKILL.md uses the CLI where it can, CHANGELOG 1.2.0. Publishing to npm is the owner's step (their npm account).
+
+## Homebrew (owner, 2026-12-14: "with a brew distribution as well")
+
+- A public tap repository `team-charli/homebrew-revtile` with `Formula/revtile.rb`: `brew install team-charli/revtile/revtile`.
+- The formula downloads the release binaries (darwin-arm64, darwin-x64, linux-x64, linux-arm64) by `on_macos`/`on_linux` + `on_arm`/`on_intel`, each pinned by sha256, installs `revtile` into `bin`, and has a `test do` that runs `revtile --version`.
+- `scripts/release.ts <version>`: compiles the five binaries, packs each as `revtile-<version>-<os>-<arch>.tar.gz` (Windows `.zip`), computes sha256, uploads them to the GitHub release, and rewrites the tap's formula with the new version, URLs and checksums, committing and pushing it.
+- homebrew-core (`brew install revtile`) once RevTile meets Homebrew's notability bar.
