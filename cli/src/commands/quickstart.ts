@@ -9,64 +9,26 @@ export type Mode = (typeof MODES)[number]
 
 const REPO = 'https://github.com/team-charli/revtile'
 
-const SETUP: Record<Mode, { name: string; claude: string; section: string; what: string }> = {
-  raptor: {
-    name: 'Raptor Mode',
-    claude: '/revtile setup',
-    section: '"/revtile setup (Raptor Mode)"',
-    what: 'on my own Cloudflare account: my own Worker and D1 database, each store pointed at it, PostHog, and the dashboard in Claude',
-  },
-  triceratops: {
-    name: 'Triceratops Mode',
-    claude: '/revtile setup --anywhere',
-    section: '"/revtile setup --anywhere (Triceratops Mode)"',
-    what: 'on my own machine: the same Worker under workerd (Cloudflare\'s open-source Workers runtime), no Cloudflare account, and the dashboard in my browser',
-  },
-  brontosaurus: {
-    name: 'Brontosaurus Mode',
-    claude: '/revtile brontosaurus',
-    section: '"/revtile brontosaurus"',
-    what: 'over the subscriptions my own backend already keeps: the dashboard on my data, and, for the phone app, a RevTile my backend tells about each sale',
-  },
+/** The words every setup starts from, on a computer (`revtile quickstart`) or from the phone app's
+ *  hand-off (mobile/src/lib/handoff.ts carries the same lines; a test keeps them identical). */
+export const SETUP_CORE: readonly string[] = [
+  `Set up RevTile for me (${REPO}): my own subscription backend, the RevenueCat replacement I own. Nothing is hosted by RevTile.`,
+  'If you are Claude Code: /plugin marketplace add team-charli/revtile, /plugin install revtile@revtile, then /revtile setup. Any other agent: clone the repo and follow skills/revtile/SKILL.md, "/revtile setup", step by step.',
+  'Use the defaults and do everything yourself. Ask me only for what only I can do (signing in, opening a link, one test purchase), one thing at a time. If I answer "wd", keep taking the defaults.',
+  'Never ask me to paste a secret into this chat.',
+  'Done means `revtile doctor` shows every item done: my stores, my app\'s purchases and access checks, a test purchase that unlocked my app, and a notification on my phone.',
+]
+
+/** A choice the owner already made, said in their words. Raptor is the default and adds nothing. */
+const CHOICE: Record<Mode, string | null> = {
+  raptor: null,
+  triceratops: 'Run it on my own machine instead of Cloudflare.',
+  brontosaurus: 'I already have billing; keep it in charge and give me RevTile\'s numbers and phone notifications.',
 }
 
 export function quickstartPrompt(mode: Mode | null): string {
-  const lines: string[] = [
-    `Set up RevTile for me (${REPO}): the self-hosted RevenueCat replacement. It runs on my own accounts; nothing is hosted by RevTile.`,
-    '',
-  ]
-  if (mode) {
-    const m = SETUP[mode]
-    lines.push(
-      `Use ${m.name}: ${m.what}.`,
-      '',
-      `If you are Claude Code, run:`,
-      `/plugin marketplace add team-charli/revtile`,
-      `/plugin install revtile@revtile`,
-      `${m.claude}`,
-      '',
-      `Any other agent: clone ${REPO} and follow skills/revtile/SKILL.md, section ${m.section}, step by step.`,
-    )
-  } else {
-    lines.push(
-      'First, ask me which mode I want:',
-      `- Raptor: ${SETUP.raptor.what}.`,
-      `- Triceratops: ${SETUP.triceratops.what}.`,
-      `- Brontosaurus: ${SETUP.brontosaurus.what}.`,
-      '',
-      'If you are Claude Code, run `/plugin marketplace add team-charli/revtile` and `/plugin install revtile@revtile`, then `/revtile setup` (Raptor), `/revtile setup --anywhere` (Triceratops) or `/revtile brontosaurus` (Brontosaurus).',
-      `Any other agent: clone ${REPO} and follow the matching section of skills/revtile/SKILL.md, step by step.`,
-    )
-  }
-  lines.push(
-    '',
-    'Work out which stores I sell on (App Store, Google Play, Stripe) from my app\'s code, ask me only if it doesn\'t say, and skip the rest.',
-    'If I answer any question with "wd" (whatever dude), choose whatever leaves me the absolute minimum total moves, tell me in one line what you chose, and keep going; a wd stands for the rest of the setup. Do everything you can yourself; ask me only for what only I can do.',
-    'Never ask me to paste a secret into this chat: `revtile up` makes the tokens and reads the key files I name itself; any other key I type into its own prompt.',
-    "Prove each store with a test notification, then tell me in a few lines: my RevTile's address, the dashboard link, and how my app asks whether a user is paying.",
-    'Last, the phone: run `revtile phone --link` and give me the link to tap on my phone (or show me `revtile phone`\'s QR code on a computer); then check `revtile phone list` and send a test notification.',
-  )
-  return lines.join('\n')
+  const choice = mode ? CHOICE[mode] : null
+  return [...SETUP_CORE.slice(0, 1), ...(choice ? [choice] : []), ...SETUP_CORE.slice(1)].join('\n\n')
 }
 
 export const quickstart: Command = {
@@ -75,8 +37,8 @@ export const quickstart: Command = {
   usage: 'revtile quickstart [--mode raptor|triceratops|brontosaurus] [--json]',
   details: [
     'Prints a ready-made prompt. Paste it into your coding agent and it walks the setup with you.',
-    '  --mode <mode>   raptor (Cloudflare), triceratops (your own server) or brontosaurus (your own backend);',
-    '                  without it, the agent asks you which',
+    '  --mode <mode>   a choice you already made: triceratops (your own machine) or brontosaurus (you',
+    '                  already have billing). Without it (or with raptor), the defaults: Cloudflare.',
     '  --json          { mode, prompt }',
   ].join('\n'),
   flags: { strings: ['mode'], booleans: ['json'] },

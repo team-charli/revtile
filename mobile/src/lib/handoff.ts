@@ -22,23 +22,21 @@ export const AGENTS: readonly Agent[] = [
   { id: 'replit', name: 'Replit', opens: 'paste', url: 'https://replit.com' },
 ]
 
-const REPO = 'https://github.com/team-charli/revtile'
+/** The words every setup starts from: the same lines as `revtile quickstart` (cli/src/commands/
+ *  quickstart.ts SETUP_CORE; a CLI test keeps them identical), plus the phone's own line. */
+const SETUP_CORE: readonly string[] = [
+  "Set up RevTile for me (https://github.com/team-charli/revtile): my own subscription backend, the RevenueCat replacement I own. Nothing is hosted by RevTile.",
+  "If you are Claude Code: /plugin marketplace add team-charli/revtile, /plugin install revtile@revtile, then /revtile setup. Any other agent: clone the repo and follow skills/revtile/SKILL.md, \"/revtile setup\", step by step.",
+  "Use the defaults and do everything yourself. Ask me only for what only I can do (signing in, opening a link, one test purchase), one thing at a time. If I answer \"wd\", keep taking the defaults.",
+  "Never ask me to paste a secret into this chat.",
+  "Done means `revtile doctor` shows every item done: my stores, my app's purchases and access checks, a test purchase that unlocked my app, and a notification on my phone.",
+]
 
-/** The words the app hands over. The same rules as `revtile quickstart`, plus the phone's own ending. */
+const FROM_THE_PHONE = "I'm starting from my phone, with the RevTile app on it. Do the setup where you run; when you pair the phone, give me the revtile:// link to tap here."
+
+/** The words the app hands over. */
 export function setupPrompt(): string {
-  return [
-    `Set up RevTile for me (${REPO}): the self-hosted RevenueCat replacement. It runs on my own accounts; nothing is hosted by RevTile.`,
-    '',
-    "I'm wd (whatever dude): at every choice, take whatever needs the fewest moves from me, tell me in one line what you chose, and keep going. Do everything you can yourself; ask me only for what only I can do, and never ask me to paste a secret into this chat.",
-    '',
-    'If you are Claude Code: /plugin marketplace add team-charli/revtile, /plugin install revtile@revtile, then /revtile setup. Any other agent: clone the repo and follow skills/revtile/SKILL.md step by step.',
-    '',
-    "If a step needs a real computer (macOS, Windows or Linux) and you can't do it here, hand off: tell me the one line to run there (brew install team-charli/tap/revtile && revtile quickstart) and I'll paste what it prints into the agent on that computer.",
-    '',
-    'Then set up my app\'s side as the README\'s "Your app\'s side" says (account tokens, verify through my server, gate on access).',
-    '',
-    "Last, connect this phone: run revtile phone --link and give me the revtile://pair link to tap here, or show me the QR code if we finished on a computer.",
-  ].join('\n')
+  return [SETUP_CORE[0], FROM_THE_PHONE, ...SETUP_CORE.slice(1)].join('\n\n')
 }
 
 export function handoffUrl(agent: Agent, prompt: string): string {

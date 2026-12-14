@@ -33,16 +33,16 @@ describe('handing setup to the user\'s coding agent', () => {
     }
   })
 
-  it('the prompt makes wd the rule, installs the skill, hands off to a computer when needed, and ends by pairing this phone', () => {
+  it('the prompt takes the defaults, installs the skill, keeps secrets out of the chat, and pairs this phone', () => {
     const p = setupPrompt()
-    expect(p).toMatch(/wd/)
-    expect(p).toMatch(/fewest moves/)
+    expect(p).toMatch(/use the defaults/i)
+    expect(p).toMatch(/"wd"/)
     expect(p).toContain('/plugin install revtile@revtile')
     expect(p).toContain('skills/revtile/SKILL.md')
-    expect(p).toMatch(/real computer/)
-    expect(p).toContain('revtile phone --link')
-    expect(p).toMatch(/revtile:\/\/pair/)
+    expect(p).toMatch(/starting from my phone/i)
+    expect(p).toMatch(/revtile:\/\/ link to tap here/)
     expect(p).toMatch(/never ask me to paste a secret/i)
+    expect(p).toContain('revtile doctor')
     expect(p.length).toBeLessThan(1800)
   })
 })

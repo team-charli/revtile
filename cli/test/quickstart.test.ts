@@ -1,6 +1,8 @@
 /** revtile quickstart: a prompt to paste into an agent. No server, no login needed. */
 import { describe, expect, it } from 'bun:test'
-import { quickstartPrompt } from '../src/commands/quickstart'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { quickstartPrompt, SETUP_CORE } from '../src/commands/quickstart'
 import { run } from '../src/main'
 import { makeIo, tempHome } from './helpers'
 
@@ -11,10 +13,12 @@ const go = async (argv: string[]) => {
 }
 
 describe('revtile quickstart', () => {
-  it('tells the agent that wd (whatever dude) takes the recommended default, in every mode', () => {
-    for (const mode of [null, 'raptor', 'triceratops', 'brontosaurus'] as const) {
-      expect(quickstartPrompt(mode)).toMatch(/"wd" \(whatever dude\), choose whatever leaves me the absolute minimum total moves/)
-    }
+  it('a bare prompt takes the defaults: no question about modes, everything done by the agent', () => {
+    const p = quickstartPrompt(null)
+    expect(p).not.toMatch(/which mode/i)
+    expect(p).toMatch(/use the defaults/i)
+    expect(p).toMatch(/ask me only for what only I can do/i)
+    expect(p).toMatch(/"wd".*keep taking the defaults/)
   })
 
   it('says to paste the prompt into an agent, then prints the prompt', async () => {
@@ -26,26 +30,23 @@ describe('revtile quickstart', () => {
     expect(out).toContain('skills/revtile/SKILL.md')
   })
 
-  it('without --mode, the agent asks which mode, with all three described', async () => {
+  it('--mode names a choice the owner already made, in their words', async () => {
+    expect((await go(['--mode', 'raptor'])).out).not.toMatch(/own machine|already have billing/)
+    expect((await go(['--mode', 'triceratops'])).out).toMatch(/on my own machine/i)
+    expect((await go(['--mode', 'brontosaurus'])).out).toMatch(/already have billing/i)
+  })
+
+  it('carries the secrets rule and says what done means: a purchase that unlocked the app, and the phone', async () => {
     const { out } = await go([])
-    expect(out).toMatch(/ask me which mode/i)
-    for (const m of ['Raptor', 'Triceratops', 'Brontosaurus']) expect(out).toContain(m)
-  })
-
-  it('--mode picks the setup command for that mode', async () => {
-    expect((await go(['--mode', 'raptor'])).out).toContain('/revtile setup\n')
-    expect((await go(['--mode', 'triceratops'])).out).toContain('/revtile setup --anywhere')
-    expect((await go(['--mode', 'brontosaurus'])).out).toContain('/revtile brontosaurus')
-    expect((await go(['--mode', 'raptor'])).out).not.toMatch(/ask me which mode/i)
-  })
-
-  it('always carries the secrets rule and ends with the phone', async () => {
-    const { out } = await go(['--mode', 'raptor'])
     expect(out).toMatch(/never ask me to paste a secret/i)
-    expect(out).toContain('revtile phone')
-    expect(out).toContain('revtile up')
-    expect(out).toMatch(/from my app's code/i)
-    expect(out).not.toMatch(/Bun or Docker/)
+    expect(out).toContain('revtile doctor')
+    expect(out).toMatch(/test purchase/i)
+    expect(out).toMatch(/phone/i)
+  })
+
+  it('the phone app hands the same words to the agent it opens', () => {
+    const handoff = readFileSync(join(import.meta.dir, '..', '..', 'mobile', 'src', 'lib', 'handoff.ts'), 'utf8')
+    for (const line of SETUP_CORE) expect(handoff).toContain(JSON.stringify(line))
   })
 
   it('refuses an unknown mode', async () => {
