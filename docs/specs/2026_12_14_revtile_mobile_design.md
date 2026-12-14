@@ -20,14 +20,14 @@ that set up everything else.
   Charli Family Corporation. The owner installs it and pairs it by QR code. The
   owner's server sends each sale through Expo's free push service. Charli runs no
   server.
-- **Bring your own app:** the owner builds the same open-source app under their own
+- **Trilobite Mode:** the owner builds the same open-source app under their own
   Apple, Google and Expo accounts and installs it through TestFlight or Play
-  internal testing. Nothing depends on Charli. (The owner approved this as "option 2
-  for Brontosaurus". *Claude's call:* RevTile already uses "Brontosaurus Mode" for
-  bring-your-own *subscriptions*, with no RevTile server at all. So this path is
-  named "bring your own app" and works on any RevTile server, Raptor or
-  Triceratops. Brontosaurus Mode owners have no server to push from, so they get
-  no phone app in this version.)
+  internal testing. Nothing depends on Charli. The owner approved this as "option 2",
+  then named it (2026-12-14). It works with any of the other modes.
+- **The app is called RevTile** in every mode, including a Trilobite build.
+- **Brontosaurus owners get the phone app too** (owner, 2026-12-14). They deploy the
+  same RevTile server with no store keys, and their own backend reports each sale
+  to it through `POST /admin/ingest`, described below.
 - Standing rulings that carry over: RevTile hosts nothing; dinosaurs always move,
   with no reduced-motion dependency and no switch to turn them off; never the word
   "sovereignty"; the README says where data lives, account by account.
@@ -42,8 +42,8 @@ that set up everything else.
    new subscribers in the last 5, 12 and 24 hours, trials in flight, and money booked
    in the last 24 hours and 30 days. It also has the event feed and a lookup of one
    user. The 8-bit look and the dinosaurs come with it.
-4. Raptor and Triceratops setup end with the phone paired and a test notification
-   on the screen.
+4. Setup in every mode ends with the phone paired and a test notification on the
+   screen.
 5. Owners who want no dependency on Charli get a written path, driven by the skill,
    to build and install their own copy, with the server code unchanged.
 6. Notifications name products the way the owner names them ("Starter"), not by
@@ -72,7 +72,7 @@ that set up everything else.
    store. Costs: every Raptor owner depends on Charli's Expo project and on the app
    staying listed; each notification's text passes through Expo as well as Apple or
    Google.
-2. **Each owner builds their own copy (chosen as "bring your own app").** No Charli
+2. **Each owner builds their own copy (chosen as Trilobite Mode).** No Charli
    dependency. Costs: an Expo account, a build, and TestFlight builds that expire
    every 90 days.
 3. **No app: ntfy, Pushover or Telegram.** Cheapest, but the banner carries their
@@ -175,6 +175,22 @@ batches of at most 100. A ticket with `DeviceNotRegistered` clears that device's
 `last_push_at`. Push receipts are not polled in this version.
 
 Imports (`/admin/import/*`) never push. A backfill is not a sale.
+
+**Brontosaurus ingest:** `POST /admin/ingest`, behind `ADMIN_TOKEN`.
+
+- **Body:** `{ store, storeRef, userId?, productId, productName?, type,
+  occurredAt, priceMicros?, currency?, environment, periodEnd?, status?, autoRenew?,
+  eventId }`.
+- `store` is any of the three store ids. `type` is any `EventType`.
+- `eventId` is the caller's own unique id for the event. Its hash becomes the
+  ledger's `payload_hash`, so a retried call is a duplicate and never pushes
+  twice.
+- The route validates the body (400 names the first bad field), builds a
+  `SubscriptionInput` and an `EventInput`, and calls `recordChange`. That is the
+  same path a store's notification takes, so the ledger, the paying rule, the
+  PostHog mirror and the push all follow from it.
+- `productName`, when given, fills `products` unless a hand-set name exists.
+- **Answers:** `{ recorded: true }`, or `{ recorded: false, duplicate: true }`.
 
 **Default `notify_types`:** `started`, `trial_started`, `converted`, `renewed`,
 `refunded`. The rest are opt-in in the app.
@@ -288,7 +304,7 @@ for everyone. So each tap of "See the demo" gets its own row.
 
 ### Skill (skills/revtile/)
 
-- **Raptor and Triceratops setup:** a final step after the pipes are proven.
+- **Setup in every mode:** a final step once the server is up and proven.
   - "Install RevTile from the App Store or Google Play."
   - The skill asks the developer to run `revtile phone` in their **own**
     terminal. The pair URL carries a device token, and the skill's rule is that
@@ -299,7 +315,7 @@ for everyone. So each tap of "See the demo" gets its own row.
     notification arrived.
 - **Products:** setup runs `revtile products sync` once the store keys are in,
   and shows the names it found. The developer can rename any of them.
-- **`reference/own_phone_app.md`** (bring your own app):
+- **`reference/trilobite.md`** (Trilobite Mode):
   - Set `REVTILE_BUNDLE_ID` and `EAS_PROJECT_ID`, which `mobile/app.config.ts`
     reads.
   - Upload an APNs key and an FCM v1 service account with `eas credentials`.
@@ -312,7 +328,10 @@ for everyone. So each tap of "See the demo" gets its own row.
 - A phone section with a screenshot of a real notification.
 - A new row in "Where your data lives": notification text passes through Expo and
   Apple or Google. Nothing else leaves the owner's accounts.
-- The README's phone section links the bring-your-own-app reference.
+- The README's modes section gains 🪲 Trilobite Mode, and the phone section links
+  `docs/trilobite.md`.
+- `docs/brontosaurus.md` gains "Send RevTile your sales": the `/admin/ingest` call,
+  with examples in TypeScript, Python and curl.
 - The CHANGELOG gets a 1.3.0 entry.
 
 ## Store release
@@ -341,6 +360,8 @@ for everyone. So each tap of "See the demo" gets its own row.
    - booked sums, with refunds subtracted and per currency;
    - the `/device/status` environment switch;
    - `/demo/pair`: off by default, the cap, and the idle sweep;
+   - `/admin/ingest`: validation, a retried `eventId` treated as a duplicate with
+     no second push, and a fresh event that pushes;
    - the `products` table: a Stripe fill, and hand-set names surviving a sync;
    - pair-URL parsing.
 2. On the proof server:
