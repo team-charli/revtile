@@ -1,0 +1,17 @@
+{
+  "name": "revtile",
+  "owner": { "name": "Charli Family Corporation" },
+  "metadata": { "description": "RevTile: your own subscription backend and revenue dashboard, set up by Claude Code." },
+  "plugins": [
+    {
+      "name": "revtile",
+      "source": "./",
+      "description": "Only dinosaurs stand between you and your money. Your own RevenueCat replacement on Cloudflare, with a neon-dino Claude dashboard.",
+      "version": "1.0.0",
+      "author": { "name": "Charli Family Corporation" },
+      "category": "development",
+      "tags": ["subscriptions", "in-app-purchase", "stripe", "app-store", "google-play", "cloudflare"],
+      "strict": true
+    }
+  ]
+}

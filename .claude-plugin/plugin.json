@@ -1,0 +1,10 @@
+{
+  "name": "revtile",
+  "description": "Only dinosaurs stand between you and your money. Run your own RevenueCat replacement: a Cloudflare Worker that verifies App Store, Google Play and Stripe subscriptions, and a neon-dino dashboard in Claude. No cut of your revenue, ever.",
+  "version": "1.0.0",
+  "author": { "name": "Charli Family Corporation" },
+  "homepage": "https://github.com/team-charli/revtile",
+  "repository": "https://github.com/team-charli/revtile",
+  "license": "MIT",
+  "keywords": ["subscriptions", "in-app-purchase", "revenuecat-alternative", "cloudflare-workers", "d1", "stripe", "app-store", "google-play", "dashboard"]
+}

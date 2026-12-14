@@ -1,0 +1,101 @@
+<p align="center"><img src="docs/art/revtile-hero.svg" alt="RevTile: a neon T. rex stomping a cash register" width="100%"></p>
+
+# RevTile
+
+**Only dinosaurs stand between you and your money.**
+
+RevTile is your own subscription backend and revenue dashboard, set up for you by Claude Code. It does the job RevenueCat does: it hears from the App Store, Google Play and Stripe every time someone subscribes, renews, cancels or gets refunded. It checks that each message is genuine, keeps the record of who is paying, and answers your app when it asks. Then it draws the whole business as a loud, neon, dino-pajama dashboard inside Claude.
+
+It runs on **your** Cloudflare account, writes to **your** PostHog, and draws in **your** Claude. RevTile itself runs nothing and sees nothing. It takes no cut.
+
+## Why
+
+RevenueCat charges nothing below $2,500 a month of tracked revenue, then 1% of all of it. The $2,500 is a threshold, not an allowance. The 1% is taken on the sticker price, before Apple's and Google's commission and before tax. It doesn't move your money. It watches notifications and keeps a table.
+
+| Paying subscribers at $60/month | RevenueCat per year |
+|---:|---:|
+| 100 | $720 |
+| 1,000 | $7,200 |
+| 10,000 | $72,000 |
+| 100,000 | $720,000 |
+
+RevTile costs what Cloudflare's free tier costs: nothing, at almost any indie scale.
+
+RevTile is Charli Family Corporation's first open-source release. It is the setup [Charli](https://charli.chat) runs in production, packaged so you can run it too.
+
+## Install
+
+In Claude Code:
+
+```
+/plugin marketplace add team-charli/revtile
+/plugin install revtile@revtile
+/revtile setup
+```
+
+`/revtile setup` asks which stores you sell on. It collects each store's credentials, creates your database, deploys your Worker, points each store's notifications at it, wires PostHog, creates your dashboard, and proves every pipe with a test notification. Plan on one sitting.
+
+## Two modes
+
+**🦖 Raptor Mode** is the default, and it works out of the box. Everything is created for you:
+
+```
+ App Store ──┐                        ┌──▶ D1 (subscriptions + every event)
+ Google Play ─┼──▶ your RevTile Worker ┼──▶ PostHog (revtile.subscription.*)
+ Stripe ─────┘    (verifies each one)  └──▶ GET /entitlement/:user_id ◀── your app
+                                             │
+          Claude dashboard ◀── Cloudflare connector + PostHog connector
+```
+
+**🦕 Brontosaurus Mode** is bring-your-own. You already keep subscriptions somewhere, and you only want the dashboard. `/revtile brontosaurus` walks pointing the dashboard at your own queries. See [docs/brontosaurus.md](docs/brontosaurus.md).
+
+## What you need
+
+| | Raptor Mode needs |
+|---|---|
+| Cloudflare | An account (free is fine) and `wrangler` logged in |
+| Claude | Claude Code, plus the Cloudflare and PostHog connectors in Claude for the dashboard |
+| PostHog | A project. Its Stripe and App Store Connect sources supply "what reached the bank" |
+| App Store | An In-App Purchase key (for the App Store Server API), an App Store Connect API key with the Admin role (for sales reports), your bundle id and vendor number |
+| Google Play | A service account with Play Console access to your app, and a Google Cloud project for Pub/Sub |
+| Stripe | A secret key |
+
+Sell on only one or two stores? Skip the rest. A store without credentials is simply off.
+
+## Your app's side
+
+RevTile has no SDK. Use Apple's StoreKit, Google Play Billing and Stripe Checkout directly, and pass your own user id with each purchase:
+
+- **App Store:** set `appAccountToken` to a UUID for your user. After a purchase, POST the signed transaction to `/apple/verify`.
+- **Google Play:** set `obfuscatedAccountId` to your user id. After a purchase, POST the purchase token to `/google/verify`.
+- **Stripe:** set `client_reference_id` on the Checkout Session, or `metadata.user_id` on the subscription.
+
+To ask whether someone is paying, have your server call `GET /entitlement/<user id>` with `Authorization: Bearer <ENTITLEMENT_TOKEN>`. The answer looks like this:
+
+```json
+{ "paying": true, "store": "apple", "productId": "pro_monthly", "until": "2027-01-14T08:00:00Z" }
+```
+
+A purchase without a user id is still kept, and shows as unattributed on the dashboard.
+
+## The paying rule
+
+A subscription counts as paying while it is a production subscription in a live state (active, trialing or in a billing grace period) and its period, or its grace period, is still ahead. Cancelling stops renewal, not access: a cancelled subscription keeps paying until its period ends. A refund ends it at once. Sandbox purchases are recorded and never counted. A daily check re-reads, from the store, any subscription whose period ended without a renewal, so a missed notification gets caught the next morning.
+
+## Project layout
+
+```
+.claude-plugin/   the Claude Code plugin
+skills/revtile/   the /revtile skill and its setup scripts
+worker/           the RevTile Worker (TypeScript, Hono, D1)
+dashboard/        the dashboard's page, logic and datasets
+docs/             art, the Brontosaurus recipe, design and plan
+```
+
+## Coming later
+
+A localhost server, a CLI, and phone apps, all reading the same Worker. Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+MIT © 2026 Charli Family Corporation. Free for all, RevenueCat included.
