@@ -22,6 +22,14 @@ function messageOf(body: unknown, text: string): string {
   return text.trim().slice(0, 200) || '(no body)'
 }
 
+/** The RevTile answers 404 for an admin route: it is older than the route, or has no ADMIN_TOKEN. */
+export class MissingRoute extends CliError {}
+
+/** The release that added a route, for the "update your RevTile" message. */
+function sinceFor(path: string): string {
+  return /^\/admin\/(devices|products|ingest)/.test(path) ? '1.3.0' : '1.2.0'
+}
+
 export class Admin {
   constructor(private readonly io: Io, readonly target: Target) {}
 
@@ -31,6 +39,14 @@ export class Admin {
 
   post(path: string, body: unknown): Promise<unknown> {
     return this.call('POST', path, body)
+  }
+
+  put(path: string, body: unknown): Promise<unknown> {
+    return this.call('PUT', path, body)
+  }
+
+  delete(path: string): Promise<unknown> {
+    return this.call('DELETE', path)
   }
 
   private async call(method: string, path: string, body?: unknown): Promise<unknown> {
@@ -54,9 +70,9 @@ export class Admin {
       throw new CliError(`${this.target.url} refused the admin token. Run \`revtile login ${this.target.url}\` with the current ADMIN_TOKEN.`)
     }
     if (res.status === 404 && path.startsWith('/admin/') && !(isRecord(parsed) && parsed.status === 'missing')) {
-      throw new CliError(
+      throw new MissingRoute(
         `${this.target.url} has no admin API at ${path.split('?')[0]}: set ADMIN_TOKEN on your RevTile ` +
-        '(a Worker secret, or the server\'s env in Triceratops Mode) and run RevTile 1.2.0 or later.',
+        `(a Worker secret, or the server's env in Triceratops Mode) and run RevTile ${sinceFor(path)} or later.`,
       )
     }
     if (!res.ok) throw new CliError(`${this.target.url} answered ${res.status} to ${method} ${path.split('?')[0]}: ${messageOf(parsed, text)}`, 1, res.status >= 500)

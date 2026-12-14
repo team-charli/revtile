@@ -148,6 +148,7 @@ describe('revtile doctor', () => {
   it('is happy when every enabled store has been heard within 7 days', async () => {
     const s = sampleState()
     s.pipes = { items: [{ store: 'apple', enabled: true, lastSeenAt: new Date().toISOString(), lastKind: 'TEST', events7d: 0 }] }
+    s.devices = s.devices.filter((d) => !d.lastPushError)
     const ok = fakeAdmin(s)
     try {
       const io = makeIo({ home: tempHome(), env: { REVTILE_URL: ok.url, REVTILE_ADMIN_TOKEN: TOKEN } })

@@ -1,6 +1,8 @@
 /** revtile doctor: is every pipe alive? /health (no token), then each store's last verified
  *  notification and changes in 7 days from /admin/pipes, and one line on how to fix a silent one. */
+import { MissingRoute } from '../client'
 import { adminFor, printJson, type Command } from '../command'
+import { readPhones, type Phone } from './phone'
 import { fg, relTime, type Style } from '../format'
 import { field, isRecord, num, text } from '../records'
 
@@ -116,6 +118,17 @@ export const doctor: Command = {
       if (isSilent(p, now)) io.write(`               ${fg(style, 'orange', fixFor(p.store, url))}\n`)
     }
     if (pipes.length && pipes.every((p) => p.enabled === false)) io.write(fg(style, 'soft', '   No store is set up on this RevTile yet: see the README\'s setup for App Store, Google Play and Stripe.') + '\n')
-    return health === 200 && !silent.length ? 0 : 1
+    let phones: Phone[] | null = null
+    try { phones = await readPhones(ctx) } catch (err) { if (!(err instanceof MissingRoute)) throw err }
+    const failing = (phones ?? []).filter((p) => p.lastPushError)
+    if (phones === null) io.write(fg(style, 'soft', '   phones: this RevTile predates 1.3.0 (no phone app)') + '\n')
+    else if (!phones.length) io.write(fg(style, 'soft', '   phones: none paired (`revtile phone` pairs one)') + '\n')
+    else {
+      const unregistered = phones.filter((p) => !p.hasPush).length
+      const mark = failing.length ? fg(style, 'bad', '✗') : fg(style, 'green', '✓')
+      io.write(` ${mark} ${phones.length} phone${phones.length === 1 ? '' : 's'} paired${unregistered ? ` · ${unregistered} not registered for notifications` : ''}\n`)
+      for (const p of failing) io.write(`               ${fg(style, 'orange', `${p.name}: ${p.lastPushError ?? ''}. Open the RevTile app on it to register again, or \`revtile phone revoke ${p.id}\`.`)}\n`)
+    }
+    return health === 200 && !silent.length && !failing.length ? 0 : 1
   },
 }

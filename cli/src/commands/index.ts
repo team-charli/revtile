@@ -6,8 +6,10 @@ import { events } from './events'
 import { exportCmd } from './export'
 import { importCmd } from './import'
 import { login, logout } from './login'
+import { phone } from './phone'
+import { products } from './products'
 import { status } from './status'
 import { subs } from './subs'
 import { who } from './who'
 
-export const COMMANDS: readonly Command[] = [login, logout, status, who, subs, events, doctor, importCmd, exportCmd, dashboard]
+export const COMMANDS: readonly Command[] = [login, logout, status, who, subs, events, doctor, phone, products, importCmd, exportCmd, dashboard]

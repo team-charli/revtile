@@ -21,6 +21,12 @@ export interface FakeEvent {
   receivedAt: string; priceMicros: number | null; currency: string | null; userId: string | null; productId: string; environment: string
 }
 
+export interface FakeDevice {
+  id: string; name: string; token: string; hasPush: boolean; notifyTypes: string[]; includeSandbox: boolean; demo: boolean
+  createdAt: string; lastSeenAt: string | null; lastPushAt: string | null; lastPushError: string | null
+}
+export interface FakeProduct { store: string; productId: string; name: string | null; source: string | null }
+
 export interface FakeState {
   status: Record<string, unknown>
   subscriptions: FakeSub[]
@@ -35,6 +41,14 @@ export interface FakeState {
   healthStatus: number
   /** The most rows any page hands out, so tests can make the CLI page. */
   pageCap: number
+  devices: FakeDevice[]
+  /** A device made by POST /devices gets its push token after this many GET /devices (null: never). */
+  registerAfterPolls: number | null
+  /** What POST /devices/:id/test answers. */
+  testAnswer: { ok: boolean; error: string | null }
+  products: FakeProduct[]
+  /** false: the RevTile predates the phone routes, so they answer 404. */
+  phoneRoutes: boolean
 }
 
 export interface FakeAdmin {
@@ -109,11 +123,23 @@ export function sampleState(now = Date.now()): FakeState {
     },
     healthStatus: 200,
     pageCap: 500,
+    devices: [
+      { id: 'dev-aaaa-1111', name: "Zach's iPhone", token: 'tok_iphone_secret', hasPush: true, notifyTypes: ['started', 'renewed'], includeSandbox: false, demo: false, createdAt: iso(now - 5 * D), lastSeenAt: iso(now - H), lastPushAt: iso(now - 2 * H), lastPushError: null },
+      { id: 'dev-bbbb-2222', name: 'Pixel', token: 'tok_pixel_secret', hasPush: true, notifyTypes: ['started'], includeSandbox: true, demo: false, createdAt: iso(now - 3 * D), lastSeenAt: iso(now - 2 * D), lastPushAt: null, lastPushError: 'DeviceNotRegistered: gone' },
+    ],
+    registerAfterPolls: 1,
+    testAnswer: { ok: true, error: null },
+    products: [
+      { store: 'apple', productId: 'pro_yearly', name: null, source: null },
+      { store: 'stripe', productId: 'pro_monthly', name: 'Pro', source: 'store' },
+    ],
+    phoneRoutes: true,
   }
 }
 
 export function fakeAdmin(state: FakeState = sampleState(), token = TOKEN): FakeAdmin {
   const requests: SeenRequest[] = []
+  const pollsSince = new Map<string, number>()
   const json = (body: unknown, status = 200): Response => Response.json(body, { status })
 
   const server = Bun.serve({
@@ -122,7 +148,7 @@ export function fakeAdmin(state: FakeState = sampleState(), token = TOKEN): Fake
     async fetch(req) {
       const url = new URL(req.url)
       let body: unknown = null
-      if (req.method === 'POST') { try { body = await req.json() } catch { body = null } }
+      if (req.method === 'POST' || req.method === 'PUT') { try { body = await req.json() } catch { body = null } }
       const auth = req.headers.get('authorization')
       requests.push({ method: req.method, path: url.pathname, query: Object.fromEntries(url.searchParams), auth, body })
 
@@ -165,6 +191,48 @@ export function fakeAdmin(state: FakeState = sampleState(), token = TOKEN): Fake
         return json({ items, lastReceivedAt: last ? last.receivedAt : since })
       }
       if (req.method === 'GET' && p === '/pipes') return json(state.pipes)
+      if (p.startsWith('/devices') || p.startsWith('/products')) {
+        if (!state.phoneRoutes) return json({ error: 'not found' }, 404)
+        if (req.method === 'POST' && p === '/devices') {
+          const name = body && typeof body === 'object' && 'name' in body && typeof body.name === 'string' ? body.name : ''
+          if (!name) return json({ error: 'name must be a non-empty string' }, 400)
+          const id = `dev-new-${state.devices.length + 1}`
+          const token = `tok_new_${state.devices.length + 1}`
+          state.devices.push({ id, name, token, hasPush: false, notifyTypes: ['started'], includeSandbox: false, demo: false, createdAt: iso(Date.now()), lastSeenAt: null, lastPushAt: null, lastPushError: null })
+          pollsSince.set(id, 0)
+          return json({ id, token, pairUrl: `revtile://pair?u=${encodeURIComponent(url.origin)}&t=${token}&n=${encodeURIComponent(url.host)}` }, 201)
+        }
+        if (req.method === 'GET' && p === '/devices') {
+          for (const [id, n] of pollsSince) {
+            pollsSince.set(id, n + 1)
+            const d = state.devices.find((x) => x.id === id)
+            if (d && state.registerAfterPolls !== null && n + 1 >= state.registerAfterPolls) d.hasPush = true
+          }
+          return json({ items: state.devices.map(({ token: _t, ...d }) => d) })
+        }
+        const del = p.match(/^\/devices\/([^/]+)$/)
+        if (req.method === 'DELETE' && del) {
+          const i = state.devices.findIndex((d) => d.id === decodeURIComponent(del[1] ?? ''))
+          if (i < 0) return json({ error: 'no such device' }, 404)
+          state.devices.splice(i, 1)
+          return new Response(null, { status: 204 })
+        }
+        const test = p.match(/^\/devices\/([^/]+)\/test$/)
+        if (req.method === 'POST' && test) {
+          return state.devices.some((d) => d.id === decodeURIComponent(test[1] ?? '')) ? json(state.testAnswer) : json({ error: 'no such device' }, 404)
+        }
+        if (req.method === 'GET' && p === '/products') return json({ items: state.products })
+        if (req.method === 'POST' && p === '/products/sync') return json({ named: 1, unnamed: 1 })
+        const put = p.match(/^\/products\/([^/]+)\/(.+)$/)
+        if (req.method === 'PUT' && put) {
+          const name = body && typeof body === 'object' && 'name' in body && typeof body.name === 'string' ? body.name : ''
+          const store = decodeURIComponent(put[1] ?? '')
+          const productId = decodeURIComponent(put[2] ?? '')
+          const hit = state.products.find((x) => x.store === store && x.productId === productId)
+          if (hit) { hit.name = name; hit.source = 'owner' } else state.products.push({ store, productId, name, source: 'owner' })
+          return new Response(null, { status: 204 })
+        }
+      }
       if (req.method === 'GET' && p.startsWith('/datasets/')) {
         const id = decodeURIComponent(p.slice('/datasets/'.length))
         return json(state.datasets[id] ?? { status: 'missing' })
