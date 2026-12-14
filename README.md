@@ -16,7 +16,7 @@ RevenueCat charges nothing below $2,500 a month of tracked revenue, then 1% of a
 
 At $60 a month per subscriber, with RevenueCat's list price ([pricing](https://www.revenuecat.com/pricing); Enterprise prices are negotiated):
 
-| Paying subscribers | Your revenue per month | RevenueCat per month | RevenueCat per year | RevTile per year |
+| Paying subscribers | Your revenue per month | RevenueCat per month | RevenueCat per year | 🦖 RevTile per year |
 |---:|---:|---:|---:|---:|
 | 41 | $2,460 | $0 | $0 | $0 |
 | 42 | $2,520 | $25.20 | $302 | $0 |
@@ -35,7 +35,7 @@ Store notifications use a sliver of that. A renewal is one request and two rows,
 
 ### Where your data lives
 
-| Your data | With RevenueCat | With RevTile |
+| Your data | With RevenueCat | 🦖 With RevTile |
 |---|---|---|
 | Who subscribed, to what, at what price, until when | RevenueCat's servers | Your Cloudflare account (a D1 database) |
 | Every renewal, cancellation, refund and billing failure, as history | RevenueCat's servers | Your Cloudflare account (the same database) |
