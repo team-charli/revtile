@@ -531,6 +531,7 @@ These steps touch outward systems. Each is named to the owner before it runs.
   - Claude takes the README screenshot, `docs/art/revtile-notification.png`.
   - If Expo will not issue a push token on the simulator, the iOS end-to-end check moves to the owner's TestFlight install when the owner next opens it. In that case the simulator screenshot uses `xcrun simctl push` with the exact payload `notifyDevices` sends. That is never a blocker.
 - [ ] **Step 4: Triceratops.** Run `docker compose up` locally, pair the simulator, trigger a Stripe test webhook, and check that the notification arrives.
+- [ ] **Step 4a: Power check (owner, 2026-12-14, after a simulator copy ran at 99% CPU for seven hours).** In the Release build on a simulator, Home open, sample the app's CPU every 5 s for 60 s while the dinosaurs are home or gone and the volcano is between bursts. Expected: an average under 5%. Then the same while a dinosaur runs: brief, and back down once it is gone.
 - [ ] **Step 4b: App Store readiness, again.** Rerun `appstore-review` on the final build's code, before the store records are filled in. Expected: no open high-severity finding.
 - [ ] **Step 5: Listings (Claude).**
   - Write the listing copy, the screenshots, the privacy answers and the review notes for both stores, following "Getting through review" above.
