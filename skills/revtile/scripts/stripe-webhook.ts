@@ -3,17 +3,10 @@
  *  Worker and puts its signing secret on the Worker.
  *
  *  STRIPE_SECRET_KEY=sk_... bun stripe-webhook.ts --worker-url https://revtile.<you>.workers.dev --worker-dir <path> */
+import { STRIPE_EVENTS } from '../../../worker/src/stripe/events'
 import { need, parseArgs, putWorkerSecret } from './lib/args'
 
-export const STRIPE_EVENTS = [
-  'customer.subscription.created',
-  'customer.subscription.updated',
-  'customer.subscription.deleted',
-  'invoice.paid',
-  'invoice.payment_failed',
-  'charge.refunded',
-  'checkout.session.completed',
-] as const
+export { STRIPE_EVENTS }
 
 export function endpointUrl(workerUrl: string): string {
   return `${workerUrl.replace(/\/$/, '')}/stripe/webhook`

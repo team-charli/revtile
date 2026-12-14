@@ -12571,8 +12571,35 @@ var KEEPS_STATUS = /* @__PURE__ */ new Set(["canceled", "uncanceled"]);
 
 // src/owner-keys.ts
 init_performance2();
+
+// src/pairing.ts
+init_performance2();
+function serverUrl(env, requestUrl) {
+  const configured2 = env.REVTILE_URL?.trim();
+  return (configured2 ? configured2 : new URL(requestUrl).origin).replace(/\/+$/, "");
+}
+__name(serverUrl, "serverUrl");
+function pairUrlFor(server, token) {
+  const name = new URL(server).host;
+  return `revtile://pair?u=${encodeURIComponent(server)}&t=${encodeURIComponent(token)}&n=${encodeURIComponent(name)}`;
+}
+__name(pairUrlFor, "pairUrlFor");
+
+// src/stripe/events.ts
+init_performance2();
+var STRIPE_EVENTS = [
+  "customer.subscription.created",
+  "customer.subscription.updated",
+  "customer.subscription.deleted",
+  "invoice.paid",
+  "invoice.payment_failed",
+  "charge.refunded",
+  "checkout.session.completed"
+];
+
+// src/owner-keys.ts
 var KEY_KINDS = ["google", "apple", "stripe"];
-var NAMES = ["GOOGLE_SERVICE_ACCOUNT_JSON", "APPLE_PRIVATE_KEY", "APPLE_KEY_ID", "APPLE_ISSUER_ID", "STRIPE_SECRET_KEY"];
+var NAMES = ["GOOGLE_SERVICE_ACCOUNT_JSON", "APPLE_PRIVATE_KEY", "APPLE_KEY_ID", "APPLE_ISSUER_ID", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"];
 var LINK_MS = 15 * 6e4;
 var CACHE_MS = 6e4;
 var MAX_BYTES = 64 * 1024;
@@ -12708,7 +12735,7 @@ function form(kind, error) {
   const err = error ? `<p class="err">${error.replace(/</g, "&lt;")}</p>` : "";
   const note = '<p class="note">It goes straight to your RevTile, and only once: this page stops working after it.</p>';
   if (kind === "stripe") {
-    return page("Add Stripe to RevTile", `<h1>\u{1F996} Add Stripe</h1><p>Paste your Stripe key (Developers \u2192 API keys; a restricted key that can read is enough).</p>${err}
+    return page("Add Stripe to RevTile", `<h1>\u{1F996} Add Stripe</h1><p>Paste your Stripe secret key (Developers \u2192 API keys \u2192 Secret key).</p>${err}
 <form method="post"><label for="key">Stripe key</label><input id="key" name="key" type="password" autocomplete="off" required><button>Add Stripe</button></form>${note}`, error ? 400 : 200);
   }
   if (kind === "apple") {
@@ -12721,10 +12748,33 @@ function form(kind, error) {
 <form method="post" enctype="multipart/form-data"><label for="file">Key file</label><input id="file" name="file" type="file" accept=".json,application/json" required><button>Add Google Play</button></form>${note}`, error ? 400 : 200);
 }
 __name(form, "form");
+async function ensureStripeWebhook(key, base, fetcher) {
+  if (!base.startsWith("https://")) return { ok: false, why: "not reachable" };
+  const url = `${base}/stripe/webhook`;
+  const auth = { Authorization: `Bearer ${key}` };
+  try {
+    const list = await fetcher("https://api.stripe.com/v1/webhook_endpoints?limit=100", { headers: auth });
+    if (list.status === 401 || list.status === 403) return { ok: false, why: "not allowed" };
+    if (!list.ok) return { ok: false, why: "failed" };
+    for (const e of (await list.json()).data ?? []) {
+      if (e.url === url) await fetcher(`https://api.stripe.com/v1/webhook_endpoints/${e.id}`, { method: "DELETE", headers: auth });
+    }
+    const form2 = new URLSearchParams({ url, description: "RevTile" });
+    for (const ev2 of STRIPE_EVENTS) form2.append("enabled_events[]", ev2);
+    const made = await fetcher("https://api.stripe.com/v1/webhook_endpoints", { method: "POST", headers: { ...auth, "Content-Type": "application/x-www-form-urlencoded" }, body: form2.toString() });
+    if (made.status === 401 || made.status === 403) return { ok: false, why: "not allowed" };
+    const body = await made.json();
+    return made.ok && typeof body.secret === "string" ? { ok: true, secret: body.secret } : { ok: false, why: "failed" };
+  } catch {
+    return { ok: false, why: "failed" };
+  }
+}
+__name(ensureStripeWebhook, "ensureStripeWebhook");
 var gone = /* @__PURE__ */ __name(() => page("This link has been used", "<h1>This link has been used</h1><p>It worked once, or it is more than 15 minutes old. Ask for a new one.</p>", 410), "gone");
 function ownerKeyRoutes(opts = {}) {
   const app2 = new Hono3();
   const now = opts.now ?? Date.now;
+  const fetcher = opts.fetcher ?? fetch;
   app2.get("/:token", async (c) => {
     const l = await linkFor(c.env, c.req.param("token"), now());
     if (!l) return page("Not found", "<h1>Not found</h1>", 404);
@@ -12747,29 +12797,24 @@ function ownerKeyRoutes(opts = {}) {
     const spent = await c.env.DB.prepare("UPDATE key_links SET used_at = ? WHERE token_hash = ? AND used_at IS NULL").bind(isoUtc(now()), l.hash).run();
     if (!spent.meta.changes) return gone();
     const at = isoUtc(now());
+    let stripeNote = "";
+    if (l.kind === "stripe" && values.STRIPE_SECRET_KEY) {
+      const hook = await ensureStripeWebhook(values.STRIPE_SECRET_KEY, serverUrl(c.env, c.req.url), fetcher);
+      if (hook.ok) values.STRIPE_WEBHOOK_SECRET = hook.secret;
+      else if (hook.why === "not allowed") stripeNote = "<p>This key can read your subscriptions but cannot tell Stripe to send RevTile new ones. To finish, paste your secret key (Developers \u2192 API keys \u2192 Secret key) on a new link from your setup.</p>";
+      else if (hook.why === "not reachable") stripeNote = "<p>Stripe will send RevTile new subscriptions once your RevTile has a public address.</p>";
+      else stripeNote = "<p>Stripe did not answer when RevTile asked it to send new subscriptions. Try again with a new link from your setup.</p>";
+    }
     for (const [name, value] of Object.entries(values)) {
       const sealed = await seal(secret, name, value);
       await c.env.DB.prepare("INSERT INTO owner_keys (name, ciphertext, iv, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(name) DO UPDATE SET ciphertext = excluded.ciphertext, iv = excluded.iv, updated_at = excluded.updated_at").bind(name, sealed.ciphertext, sealed.iv, at).run();
     }
     forgetOwnerKeys();
-    return page(`${STORE[l.kind]} added`, `<h1>\u{1F996} ${STORE[l.kind]} added</h1><p>Your RevTile has it. You can close this page.</p>`);
+    return page(`${STORE[l.kind]} added`, `<h1>\u{1F996} ${STORE[l.kind]} added</h1><p>Your RevTile has it. You can close this page.</p>${stripeNote}`);
   });
   return app2;
 }
 __name(ownerKeyRoutes, "ownerKeyRoutes");
-
-// src/pairing.ts
-init_performance2();
-function serverUrl(env, requestUrl) {
-  const configured2 = env.REVTILE_URL?.trim();
-  return (configured2 ? configured2 : new URL(requestUrl).origin).replace(/\/+$/, "");
-}
-__name(serverUrl, "serverUrl");
-function pairUrlFor(server, token) {
-  const name = new URL(server).host;
-  return `revtile://pair?u=${encodeURIComponent(server)}&t=${encodeURIComponent(token)}&n=${encodeURIComponent(name)}`;
-}
-__name(pairUrlFor, "pairUrlFor");
 
 // src/stripe/map.ts
 init_performance2();

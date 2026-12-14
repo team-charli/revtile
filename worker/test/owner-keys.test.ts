@@ -13,6 +13,20 @@ const ADMIN = 'owner-keys-admin'
 const SECRET = 'a'.repeat(64)
 const base: Env = { ...env, ADMIN_TOKEN: ADMIN, REVTILE_KEY_SECRET: SECRET }
 const app = createApp()
+type Call = { method: string; url: string; body: string }
+function stripeApi(o: { existing?: boolean; forbidden?: boolean } = {}) {
+  const calls: Call[] = []
+  const fetcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    calls.push({ method: init?.method ?? 'GET', url, body: typeof init?.body === 'string' ? init.body : String(init?.body ?? '') })
+    if (o.forbidden) return Response.json({ error: { message: 'The provided key does not have the required permissions' } }, { status: 403 })
+    if (url.endsWith('/v1/webhook_endpoints?limit=100')) return Response.json({ data: o.existing ? [{ id: 'we_old', url: 'https://revtile.example.workers.dev/stripe/webhook', status: 'enabled' }] : [] })
+    if (init?.method === 'DELETE') return Response.json({ id: 'we_old', deleted: true })
+    if (url.endsWith('/v1/webhook_endpoints')) return Response.json({ id: 'we_new', url: 'https://revtile.example.workers.dev/stripe/webhook', status: 'enabled', secret: 'whsec_made_by_revtile' })
+    return new Response('{}', { status: 404 })
+  }) as typeof fetch
+  return { calls, fetcher }
+}
 const SA = { type: 'service_account', project_id: 'p', client_email: 'revtile@p.iam.gserviceaccount.com', private_key: '-----BEGIN PRIVATE KEY-----\nMIIEv\n-----END PRIVATE KEY-----\n' }
 const P8 = '-----BEGIN PRIVATE KEY-----\nMIGTAgEAMBMG\n-----END PRIVATE KEY-----\n'
 
@@ -85,6 +99,44 @@ describe('a key from the owner\'s phone', () => {
     expect(await (await call(pathOf(l.url))).text()).toContain('type="password"')
     expect((await upload(l.url, { key: 'rk_live_51Hx9kQ2eZvKYlo2C' })).status).toBe(200)
     expect((await withOwnerKeys(base)).STRIPE_SECRET_KEY).toBe('rk_live_51Hx9kQ2eZvKYlo2C')
+  })
+
+  it('with a Stripe key that may, RevTile sets up its own Stripe webhook and keeps its signing secret', async () => {
+    const api = stripeApi()
+    const withStripe = createApp({ fetcher: api.fetcher })
+    const l = await link('stripe')
+    const form = new FormData(); form.append('key', 'sk_live_51Hx9kQ2eZvKYlo2C')
+    const ctx = createExecutionContext()
+    const res = await withStripe.request(l.url, { method: 'POST', body: form }, base, ctx)
+    await waitOnExecutionContext(ctx)
+    expect(res.status).toBe(200)
+    expect(await res.text()).toMatch(/Stripe added/)
+    const create = api.calls.find((c) => c.method === 'POST')!
+    expect(decodeURIComponent(create.body)).toContain('url=https://revtile.example.workers.dev/stripe/webhook')
+    expect(decodeURIComponent(create.body)).toContain('enabled_events[]=customer.subscription.created')
+    expect((await withOwnerKeys(base)).STRIPE_WEBHOOK_SECRET).toBe('whsec_made_by_revtile')
+  })
+
+  it('replaces RevTile\'s own old webhook when it holds no secret for it; a key that may not, still adds Stripe and says what is missing', async () => {
+    const old = stripeApi({ existing: true })
+    const a = createApp({ fetcher: old.fetcher })
+    const l = await link('stripe')
+    const form = new FormData(); form.append('key', 'sk_live_51Hx9kQ2eZvKYlo2C')
+    await a.request(l.url, { method: 'POST', body: form }, base, createExecutionContext())
+    expect(old.calls.some((c) => c.method === 'DELETE' && c.url.endsWith('/v1/webhook_endpoints/we_old'))).toBe(true)
+    expect((await withOwnerKeys(base)).STRIPE_WEBHOOK_SECRET).toBe('whsec_made_by_revtile')
+
+    forgetOwnerKeys()
+    await env.DB.prepare('DELETE FROM owner_keys').run()
+    const denied = stripeApi({ forbidden: true })
+    const b = createApp({ fetcher: denied.fetcher })
+    const l2 = await link('stripe')
+    const f2 = new FormData(); f2.append('key', 'rk_live_51Hx9kQ2eZvKYlo2C')
+    const res = await b.request(l2.url, { method: 'POST', body: f2 }, base, createExecutionContext())
+    expect(res.status).toBe(200)
+    expect(await res.text()).toMatch(/Stripe added[\s\S]*secret key/i)
+    expect((await withOwnerKeys(base)).STRIPE_SECRET_KEY).toBe('rk_live_51Hx9kQ2eZvKYlo2C')
+    expect((await withOwnerKeys(base)).STRIPE_WEBHOOK_SECRET).toBeUndefined()
   })
 
   it('refuses the wrong file in plain words, and the link still works for the right one', async () => {

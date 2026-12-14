@@ -6,11 +6,13 @@
  *  itself wins. The page names the owner's action and nothing of how it works. */
 import { Hono } from 'hono'
 import type { Env } from './env'
+import { serverUrl } from './pairing'
+import { STRIPE_EVENTS } from './stripe/events'
 import { isoUtc } from './types'
 
 export type KeyKind = 'google' | 'apple' | 'stripe'
 export const KEY_KINDS: readonly KeyKind[] = ['google', 'apple', 'stripe']
-const NAMES = ['GOOGLE_SERVICE_ACCOUNT_JSON', 'APPLE_PRIVATE_KEY', 'APPLE_KEY_ID', 'APPLE_ISSUER_ID', 'STRIPE_SECRET_KEY'] as const
+const NAMES = ['GOOGLE_SERVICE_ACCOUNT_JSON', 'APPLE_PRIVATE_KEY', 'APPLE_KEY_ID', 'APPLE_ISSUER_ID', 'STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET'] as const
 type KeyName = (typeof NAMES)[number]
 
 const LINK_MS = 15 * 60_000
@@ -152,7 +154,7 @@ function form(kind: KeyKind, error?: string): Response {
   const err = error ? `<p class="err">${error.replace(/</g, '&lt;')}</p>` : ''
   const note = '<p class="note">It goes straight to your RevTile, and only once: this page stops working after it.</p>'
   if (kind === 'stripe') {
-    return page('Add Stripe to RevTile', `<h1>🦖 Add Stripe</h1><p>Paste your Stripe key (Developers → API keys; a restricted key that can read is enough).</p>${err}
+    return page('Add Stripe to RevTile', `<h1>🦖 Add Stripe</h1><p>Paste your Stripe secret key (Developers → API keys → Secret key).</p>${err}
 <form method="post"><label for="key">Stripe key</label><input id="key" name="key" type="password" autocomplete="off" required><button>Add Stripe</button></form>${note}`, error ? 400 : 200)
   }
   if (kind === 'apple') {
@@ -165,12 +167,41 @@ function form(kind: KeyKind, error?: string): Response {
 <form method="post" enctype="multipart/form-data"><label for="file">Key file</label><input id="file" name="file" type="file" accept=".json,application/json" required><button>Add Google Play</button></form>${note}`, error ? 400 : 200)
 }
 
+// ---- Stripe's webhook, set up by RevTile itself ----
+
+type Webhook = { ok: true; secret: string } | { ok: false; why: 'not reachable' | 'not allowed' | 'failed' }
+
+/** Creates RevTile's webhook in the owner's Stripe with their key (replacing RevTile's own earlier
+ *  one, whose secret Stripe never shows again) and returns its signing secret. */
+async function ensureStripeWebhook(key: string, base: string, fetcher: typeof fetch): Promise<Webhook> {
+  if (!base.startsWith('https://')) return { ok: false, why: 'not reachable' }
+  const url = `${base}/stripe/webhook`
+  const auth = { Authorization: `Bearer ${key}` }
+  try {
+    const list = await fetcher('https://api.stripe.com/v1/webhook_endpoints?limit=100', { headers: auth })
+    if (list.status === 401 || list.status === 403) return { ok: false, why: 'not allowed' }
+    if (!list.ok) return { ok: false, why: 'failed' }
+    for (const e of ((await list.json()) as { data?: { id: string; url: string }[] }).data ?? []) {
+      if (e.url === url) await fetcher(`https://api.stripe.com/v1/webhook_endpoints/${e.id}`, { method: 'DELETE', headers: auth })
+    }
+    const form = new URLSearchParams({ url, description: 'RevTile' })
+    for (const ev of STRIPE_EVENTS) form.append('enabled_events[]', ev)
+    const made = await fetcher('https://api.stripe.com/v1/webhook_endpoints', { method: 'POST', headers: { ...auth, 'Content-Type': 'application/x-www-form-urlencoded' }, body: form.toString() })
+    if (made.status === 401 || made.status === 403) return { ok: false, why: 'not allowed' }
+    const body = (await made.json()) as { secret?: unknown }
+    return made.ok && typeof body.secret === 'string' ? { ok: true, secret: body.secret } : { ok: false, why: 'failed' }
+  } catch {
+    return { ok: false, why: 'failed' }
+  }
+}
+
 const gone = (): Response => page('This link has been used', '<h1>This link has been used</h1><p>It worked once, or it is more than 15 minutes old. Ask for a new one.</p>', 410)
 
 /** GET and POST /keys/<token>: the page, and what it sends. */
-export function ownerKeyRoutes(opts: { now?: () => number } = {}): Hono<{ Bindings: Env }> {
+export function ownerKeyRoutes(opts: { now?: () => number; fetcher?: typeof fetch } = {}): Hono<{ Bindings: Env }> {
   const app = new Hono<{ Bindings: Env }>()
   const now = opts.now ?? Date.now
+  const fetcher = opts.fetcher ?? fetch
 
   app.get('/:token', async (c) => {
     const l = await linkFor(c.env, c.req.param('token'), now())
@@ -196,13 +227,22 @@ export function ownerKeyRoutes(opts: { now?: () => number } = {}): Hono<{ Bindin
     const spent = await c.env.DB.prepare('UPDATE key_links SET used_at = ? WHERE token_hash = ? AND used_at IS NULL').bind(isoUtc(now()), l.hash).run()
     if (!spent.meta.changes) return gone()
     const at = isoUtc(now())
+    // Stripe: RevTile sets up its own webhook with the key, so the owner has nothing more to do there.
+    let stripeNote = ''
+    if (l.kind === 'stripe' && values.STRIPE_SECRET_KEY) {
+      const hook = await ensureStripeWebhook(values.STRIPE_SECRET_KEY, serverUrl(c.env, c.req.url), fetcher)
+      if (hook.ok) values.STRIPE_WEBHOOK_SECRET = hook.secret
+      else if (hook.why === 'not allowed') stripeNote = '<p>This key can read your subscriptions but cannot tell Stripe to send RevTile new ones. To finish, paste your secret key (Developers → API keys → Secret key) on a new link from your setup.</p>'
+      else if (hook.why === 'not reachable') stripeNote = '<p>Stripe will send RevTile new subscriptions once your RevTile has a public address.</p>'
+      else stripeNote = '<p>Stripe did not answer when RevTile asked it to send new subscriptions. Try again with a new link from your setup.</p>'
+    }
     for (const [name, value] of Object.entries(values)) {
       const sealed = await seal(secret, name, value)
       await c.env.DB.prepare('INSERT INTO owner_keys (name, ciphertext, iv, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(name) DO UPDATE SET ciphertext = excluded.ciphertext, iv = excluded.iv, updated_at = excluded.updated_at')
         .bind(name, sealed.ciphertext, sealed.iv, at).run()
     }
     forgetOwnerKeys()
-    return page(`${STORE[l.kind]} added`, `<h1>🦖 ${STORE[l.kind]} added</h1><p>Your RevTile has it. You can close this page.</p>`)
+    return page(`${STORE[l.kind]} added`, `<h1>🦖 ${STORE[l.kind]} added</h1><p>Your RevTile has it. You can close this page.</p>${stripeNote}`)
   })
 
   return app
