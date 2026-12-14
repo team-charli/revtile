@@ -7,7 +7,7 @@
  *   GET /dashboard/api/datasets/:id { status: 'ok', columns, rows } | { status: 'missing' | 'error', message }
  *
  * Datasets come from dashboard/datasets.template.json, the D1 ones' SQL from
- * dashboard/datasets-sql.json (the copy the Worker's admin API runs too). A D1 one runs its SQL against the
+ * worker/src/datasets-sql.json (the copy the Worker's admin API runs too). A D1 one runs its SQL against the
  * SQLite file, read-only: one SELECT or WITH, no statement separator, no write keyword, and
  * PRAGMA query_only on while it runs. A PostHog one sends its HogQL to PostHog's query API
  * when the server has a personal API key and a project id, and answers `missing` when not, so
@@ -101,7 +101,7 @@ function fill(text: string, values: Record<string, string>): string {
 export function readDatasets(dashboardDir: string): Map<string, Dataset> {
   const raw: unknown = JSON.parse(readFileSync(join(dashboardDir, 'datasets.template.json'), 'utf8'))
   if (!isRecord(raw) || !isRecord(raw.datasets)) throw new Error('datasets.template.json needs datasets')
-  const shared: unknown = JSON.parse(readFileSync(join(dashboardDir, 'datasets-sql.json'), 'utf8'))
+  const shared: unknown = JSON.parse(readFileSync(join(dashboardDir, '..', 'worker', 'src', 'datasets-sql.json'), 'utf8'))
   if (!isRecord(shared) || !isRecord(shared.datasets)) throw new Error('datasets-sql.json needs datasets')
   const sqlById = shared.datasets
   const out = new Map<string, Dataset>()

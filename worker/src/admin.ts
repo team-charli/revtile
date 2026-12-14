@@ -21,7 +21,7 @@
  */
 import { Hono, type Context } from 'hono'
 import type Stripe from 'stripe'
-import sharedSql from '../../dashboard/datasets-sql.json'
+import sharedSql from './datasets-sql.json'
 import { processAppleNotification } from './apple/routes'
 import { getNotificationHistory } from './apple/server-api'
 import { entitlementFor, renewalLagHours, tokensMatch } from './entitlement'
@@ -145,7 +145,7 @@ function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
 }
 
-/** The D1 datasets' SQL by id, from dashboard/datasets-sql.json. */
+/** The D1 datasets' SQL by id, from worker/src/datasets-sql.json. */
 function sharedDatasets(): Record<string, string> {
   const raw: unknown = sharedSql
   const out: Record<string, string> = {}

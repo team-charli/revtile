@@ -140,14 +140,17 @@ describe('D1 datasets from SQLite', () => {
   it('a dataset whose SQL writes answers an error through the API and writes nothing', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'revtile-dash-'))
     try {
-      cpSync(DASHBOARD, dir, { recursive: true, filter: (src) => !src.includes('node_modules') })
-      const t = JSON.parse(readFileSync(join(dir, 'datasets.template.json'), 'utf8')) as { datasets: Record<string, unknown> }
+      const dash = join(dir, 'dashboard')
+      const sqlFile = join(dir, 'worker', 'src', 'datasets-sql.json')
+      cpSync(DASHBOARD, dash, { recursive: true, filter: (src) => !src.includes('node_modules') })
+      cpSync(join(DASHBOARD, '..', 'worker', 'src', 'datasets-sql.json'), sqlFile)
+      const t = JSON.parse(readFileSync(join(dash, 'datasets.template.json'), 'utf8')) as { datasets: Record<string, unknown> }
       t.datasets.evil = { title: 'x', description: 'x', connector: 'Cloudflare' }
-      writeFileSync(join(dir, 'datasets.template.json'), JSON.stringify(t))
-      const q = JSON.parse(readFileSync(join(dir, 'datasets-sql.json'), 'utf8')) as { datasets: Record<string, string> }
+      writeFileSync(join(dash, 'datasets.template.json'), JSON.stringify(t))
+      const q = JSON.parse(readFileSync(sqlFile, 'utf8')) as { datasets: Record<string, string> }
       q.datasets.evil = 'DELETE FROM events'
-      writeFileSync(join(dir, 'datasets-sql.json'), JSON.stringify(q))
-      const evil = dashboardRoutes({ db, password: PASSWORD, dashboardDir: dir })
+      writeFileSync(sqlFile, JSON.stringify(q))
+      const evil = dashboardRoutes({ db, password: PASSWORD, dashboardDir: dash })
       const res = await evil.request('/dashboard/api/datasets/evil', { headers: auth() })
       expect(res.status).toBe(500)
       expect(await res.json()).toMatchObject({ status: 'error', message: 'the query must start with SELECT or WITH' })

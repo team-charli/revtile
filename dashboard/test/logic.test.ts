@@ -608,7 +608,7 @@ describe('page structure', () => {
     expect(css).toContain('@media (prefers-reduced-motion: no-preference)')
   })
   it('names nothing of the app it was ported from', () => {
-    for (const text of [html, js, source('revtile-logic.js'), source('revtile-art.js'), source('datasets.template.json'), source('datasets-sql.json')]) {
+    for (const text of [html, js, source('revtile-logic.js'), source('revtile-art.js'), source('datasets.template.json'), source('../worker/src/datasets-sql.json')]) {
       expect(text).not.toMatch(/charli|supabase|learner|replay|crawler|beta_|account_type|ekwgod|artifact\//i)
     }
   })

@@ -102,7 +102,7 @@ export function assertRead(sql: string, id: string): void {
 /** The D1 datasets' SQL by id, from datasets-sql.json: the one copy the Worker's admin API
  *  and the Triceratops server read too. */
 export function readDatasetSql(dir: string = HERE): Record<string, string> {
-  const raw: unknown = JSON.parse(readFileSync(join(dir, 'datasets-sql.json'), 'utf8'))
+  const raw: unknown = JSON.parse(readFileSync(join(dir, '..', 'worker', 'src', 'datasets-sql.json'), 'utf8'))
   if (!isRecord(raw) || !isRecord(raw.datasets)) throw new Error('datasets-sql.json needs datasets')
   const out: Record<string, string> = {}
   for (const [id, sql] of Object.entries(raw.datasets)) out[id] = str(sql, `datasets-sql.json ${id}`)

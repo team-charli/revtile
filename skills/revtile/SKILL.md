@@ -68,7 +68,7 @@ Open the dashboard URL from `revtile.local.json` (Claude Code's Artifact open, o
 
 ## `/revtile runs`
 
-Read the dashboard's `data/users/<me>/runs` and `check` documents (the id from `db_whoami`). `connect`, `reauth`, `declined` or `absent` on a dataset is the developer's connector: name it and say to connect it. `error` is the query: run the dataset's call yourself, read the error, fix the query if it is RevTile's fault (a D1 dataset's SQL in `PLUGIN/dashboard/datasets-sql.json`, a PostHog one's HogQL in `PLUGIN/dashboard/datasets.template.json`), rebuild and rewrite that document.
+Read the dashboard's `data/users/<me>/runs` and `check` documents (the id from `db_whoami`). `connect`, `reauth`, `declined` or `absent` on a dataset is the developer's connector: name it and say to connect it. `error` is the query: run the dataset's call yourself, read the error, fix the query if it is RevTile's fault (a D1 dataset's SQL in `PLUGIN/worker/src/datasets-sql.json`, a PostHog one's HogQL in `PLUGIN/dashboard/datasets.template.json`), rebuild and rewrite that document.
 
 ## `/revtile brontosaurus`
 

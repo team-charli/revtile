@@ -1,5 +1,5 @@
 {
-  "$comment": "RevTile dashboard datasets. bun dashboard/build-docs.ts fills {{ACCOUNT_ID}}, {{DATABASE_ID}}, {{STRIPE_PREFIX}} and {{APPLE_PREFIX}} and writes the store documents; no {{…}} is left in what it writes. A Cloudflare (D1) dataset takes its SQL from datasets-sql.json, which the Worker and the server read too; a PostHog one carries its HogQL here. Every query only reads.",
+  "$comment": "RevTile dashboard datasets. bun dashboard/build-docs.ts fills {{ACCOUNT_ID}}, {{DATABASE_ID}}, {{STRIPE_PREFIX}} and {{APPLE_PREFIX}} and writes the store documents; no {{…}} is left in what it writes. A Cloudflare (D1) dataset takes its SQL from worker/src/datasets-sql.json, which the Worker and the server read too; a PostHog one carries its HogQL here. Every query only reads.",
   "cloudflare": {
     "connector": "Cloudflare",
     "tool": "execute",

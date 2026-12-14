@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.1, 2026-12-14
+
+- Raptor setup builds again: the Worker's admin API read its SQL from `dashboard/`, which setup doesn't copy. The SQL now lives in `worker/src/datasets-sql.json`, and the dashboard and server read it from there.
+
 ## 1.2.0, 2026-12-14
 
 - **The `revtile` CLI.** `status`, `who`, `subs`, `events --follow`, `doctor`, `import stripe` and `import apple`, `export`, and `dashboard`, which opens the dashboard in your browser with no Claude needed. Install with `brew install team-charli/revtile/revtile`, `npm i -g revtile`, or a download from the release.
