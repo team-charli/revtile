@@ -1,7 +1,7 @@
 /** revtile egg: the page on 127.0.0.1 behind a random path segment, its scripts, D1
  *  datasets proxied with the admin token held server-side, PostHog from the shell or missing. */
 import { afterAll, describe, expect, it } from 'bun:test'
-import { startDashboard } from '../src/commands/egg'
+import { startEgg } from '../src/commands/egg'
 import { run } from '../src/main'
 import { fakeAdmin, TOKEN } from './fake-admin'
 import { makeIo, tempHome } from './helpers'
@@ -13,8 +13,8 @@ const target = { url: api.url, token: TOKEN }
 describe('revtile egg', () => {
   it('binds 127.0.0.1 under a random 32-hex path segment', async () => {
     const io = makeIo({ home: tempHome() })
-    const a = await startDashboard({ io, target, port: 0 })
-    const b = await startDashboard({ io, target, port: 0 })
+    const a = await startEgg({ io, target, port: 0 })
+    const b = await startEgg({ io, target, port: 0 })
     try {
       const u = new URL(a.url)
       expect(u.hostname).toBe('127.0.0.1')
@@ -25,7 +25,7 @@ describe('revtile egg', () => {
   })
 
   it('serves the wrapped page with dash-runtime.js before the page scripts, and the scripts themselves', async () => {
-    const d = await startDashboard({ io: makeIo({ home: tempHome() }), target, port: 0 })
+    const d = await startEgg({ io: makeIo({ home: tempHome() }), target, port: 0 })
     try {
       const res = await fetch(d.url)
       expect(res.status).toBe(200)
@@ -49,7 +49,7 @@ describe('revtile egg', () => {
   })
 
   it('answers 404 for a wrong path segment, the bare root and a foreign Host', async () => {
-    const d = await startDashboard({ io: makeIo({ home: tempHome() }), target, port: 0 })
+    const d = await startEgg({ io: makeIo({ home: tempHome() }), target, port: 0 })
     try {
       const u = new URL(d.url)
       const wrong = `${u.origin}/${'0'.repeat(32)}/`
@@ -61,7 +61,7 @@ describe('revtile egg', () => {
   })
 
   it('proxies a D1 dataset from /admin/datasets/:id with the token, and the browser never sees it', async () => {
-    const d = await startDashboard({ io: makeIo({ home: tempHome() }), target, port: 0 })
+    const d = await startEgg({ io: makeIo({ home: tempHome() }), target, port: 0 })
     try {
       const res = await fetch(d.url + 'api/datasets/live')
       expect(res.status).toBe(200)
@@ -75,7 +75,7 @@ describe('revtile egg', () => {
   })
 
   it('answers missing for a PostHog dataset with no PostHog keys in the shell, and for an unknown id', async () => {
-    const d = await startDashboard({ io: makeIo({ home: tempHome() }), target, port: 0 })
+    const d = await startEgg({ io: makeIo({ home: tempHome() }), target, port: 0 })
     try {
       const before = api.requests.length
       const res = await fetch(d.url + 'api/datasets/apple_proceeds')
@@ -102,7 +102,7 @@ describe('revtile egg', () => {
       home: tempHome(),
       env: { POSTHOG_PERSONAL_API_KEY: 'phx_fake', POSTHOG_PROJECT_ID: '42', POSTHOG_HOST: `http://127.0.0.1:${ph.port}`, POSTHOG_STRIPE_PREFIX: 'rt_' },
     })
-    const d = await startDashboard({ io, target, port: 0 })
+    const d = await startEgg({ io, target, port: 0 })
     try {
       const res = await fetch(d.url + 'api/datasets/stripe_proceeds')
       const body = await res.json()

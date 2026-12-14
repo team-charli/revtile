@@ -116,7 +116,7 @@ function sameSegment(given: string, secret: string): boolean {
   return a.length === b.length && timingSafeEqual(a, b)
 }
 
-export interface Dashboard {
+export interface EggServer {
   /** http://127.0.0.1:<port>/<segment>/ */
   url: string
   address: string
@@ -124,13 +124,13 @@ export interface Dashboard {
   stop(): void
 }
 
-export interface DashboardOptions {
+export interface EggOptions {
   io: Io
   target: Target
   port?: number
 }
 
-export async function startDashboard(opts: DashboardOptions): Promise<Dashboard> {
+export async function startEgg(opts: EggOptions): Promise<EggServer> {
   const { io } = opts
   const admin = new Admin(io, opts.target)
   const posthog = posthogFromEnv(io.env)
@@ -217,9 +217,9 @@ export const egg: Command = {
   async run(ctx) {
     const { io, style } = ctx
     const target = resolveTarget(io)
-    let d: Dashboard
+    let d: EggServer
     try {
-      d = await startDashboard({ io, target, port: int(ctx.args, 'port', 0, 0, 65535) })
+      d = await startEgg({ io, target, port: int(ctx.args, 'port', 0, 0, 65535) })
     } catch (err) {
       if (err instanceof CliError) throw err
       throw new CliError(`Could not listen on 127.0.0.1: ${err instanceof Error ? err.message : String(err)}`)

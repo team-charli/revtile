@@ -1,6 +1,6 @@
 {
   "name": "revtile",
-  "description": "Only dinosaurs stand between you and your money. Run your own RevenueCat replacement: a Cloudflare Worker that verifies App Store, Google Play and Stripe subscriptions, and a neon-dino dashboard in Claude. No cut of your revenue, ever.",
+  "description": "Only dinosaurs stand between you and your money. Your own RevenueCat replacement, set up by your coding agent: a Cloudflare Worker (or your own machine) that verifies App Store, Google Play and Stripe subscriptions, answers your server's access checks, and puts every sale on your phone. No cut of your revenue, ever.",
   "version": "1.3.0",
   "author": {
     "name": "Charli Family Corporation"
@@ -17,6 +17,6 @@
     "stripe",
     "app-store",
     "google-play",
-    "dashboard"
+    "phone-notifications"
   ]
 }

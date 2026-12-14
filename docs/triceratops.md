@@ -16,19 +16,20 @@ That copies the Worker to `~/revtile-worker` (or `--dir`), installs it, and make
 - **The data** is in `~/revtile-worker/.revtile-state`. The database creates and migrates itself on first start.
 - **The six-hourly reconcile** runs on a Durable Object alarm, as on Cloudflare.
 
-`revtile up --self-host` again restarts it with whatever you changed and keeps the tokens. Non-secret settings (`APPLE_BUNDLE_ID`, `GOOGLE_PLAY_PACKAGE_NAME`, `POSTHOG_PROJECT_API_KEY` and the rest) go in `wrangler.jsonc` under `vars`, as in Raptor Mode. Other secrets, such as `STRIPE_SECRET_KEY`, are lines you add to `.revtile.env`.
+`revtile up --self-host` again stops the RevTile it started (and only that one), starts it with whatever you changed, and checks the new one answers; it keeps the tokens and the data. `revtile down` stops it. Store keys can also be added through a one-time page your RevTile serves (`revtile key-link`), which works on this machine's address. Non-secret settings (`APPLE_BUNDLE_ID`, `GOOGLE_PLAY_PACKAGE_NAME`, `POSTHOG_PROJECT_API_KEY` and the rest) go in `wrangler.jsonc` under `vars`, as in Raptor Mode.
 
-To keep it running across reboots, run what `revtile up --self-host` starts as a service (systemd, launchd), from `~/revtile-worker`:
+It stops when the machine restarts; `revtile up --self-host` brings it back with its data, and `revtile doctor` says so when it finds it stopped. To have it start with the machine instead, run `revtile down`, then run what `revtile up --self-host` starts as a service (systemd, launchd):
 
 ```
-npx workerd serve --experimental -s http=127.0.0.1:8787 --env-file .revtile.env --data-dir .revtile-state .
+~/revtile-worker/node_modules/workerd/bin/workerd serve --experimental -s http=127.0.0.1:8787 \
+  --env-file ~/revtile-worker/.revtile.env --data-dir ~/revtile-worker/.revtile-state ~/revtile-worker/wrangler.jsonc
 ```
 
 workerd marks its D1 support experimental, hence the flag.
 
-## The dashboard
+## The egg
 
-`revtile dashboard` serves the dashboard page on your machine and opens your browser. The PostHog figures need `POSTHOG_PERSONAL_API_KEY` and `POSTHOG_PROJECT_ID` in that shell.
+`revtile egg` serves the egg (your numbers with the dinosaurs) on your machine and opens your browser. The PostHog figures need `POSTHOG_PERSONAL_API_KEY` and `POSTHOG_PROJECT_ID` in that shell.
 
 ## A public address
 
