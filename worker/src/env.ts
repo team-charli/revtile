@@ -12,6 +12,9 @@ export interface Env {
   /** Self-hosted only: the request header your proxy puts the client's address in (for example
    *  X-Forwarded-For), for the phone routes' rate limit. Unset, no client header is trusted. */
   CLIENT_ADDRESS_HEADER?: string
+  /** A fresh random value on every `revtile up`, answered in /admin/status and /admin/setup, so
+   *  `up` can tell the instance answering is the one it just started with these settings. */
+  REVTILE_INSTANCE?: string
   /** This Worker's public URL, for the reconcile's check that Stripe still points here. */
   REVTILE_URL?: string
   /** Hours an auto-renewing row stays paying past its period end while the renewal is on its way (default 24; "0" turns it off). */

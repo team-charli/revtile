@@ -16,8 +16,9 @@ describe('schema', () => {
     expect(await columns('pipe_seen')).toEqual(['store', 'last_seen_at', 'last_kind'])
   })
 
-  it('0003 creates devices and products', async () => {
-    expect(await columns('devices')).toEqual(['id', 'name', 'token_hash', 'push_token', 'notify_types', 'include_sandbox', 'demo', 'created_at', 'last_seen_at', 'last_push_at', 'last_push_error'])
+  it('0003 creates devices and products; 0005 adds when a phone confirmed a notification, and milestones', async () => {
+    expect(await columns('devices')).toEqual(['id', 'name', 'token_hash', 'push_token', 'notify_types', 'include_sandbox', 'demo', 'created_at', 'last_seen_at', 'last_push_at', 'last_push_error', 'last_delivered_at'])
+    expect(await columns('milestones')).toEqual(['name', 'first_at', 'last_at'])
     expect(await columns('products')).toEqual(['store', 'product_id', 'display_name', 'source', 'updated_at'])
   })
 

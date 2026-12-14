@@ -14,7 +14,7 @@ import type { Env } from './env'
 import { clientAddress, DEVICE_LIMIT, deviceLimiter, memoryLimiter, RETRY_AFTER_S } from './limit'
 import type { AppOptions } from './options'
 import { sendTest } from './push'
-import type { Environment } from './types'
+import { isoUtc, type Environment } from './types'
 
 type DeviceEnv = { Bindings: Env; Variables: { device: DeviceRow } }
 
@@ -102,6 +102,13 @@ export function deviceRoutes(opts: AppOptions = {}): Hono<DeviceEnv> {
   })
 
   app.post('/test', async (c) => c.json(await sendTest(c.env, c.get('device'), opts.fetcher)))
+
+  /** The phone says a notification reached it (it was shown in the app, or tapped): setup's proof
+   *  that pushes arrive, which a successful send to Expo is not. */
+  app.post('/delivered', async (c) => {
+    await c.env.DB.prepare('UPDATE devices SET last_delivered_at = ? WHERE id = ?').bind(isoUtc(now()), c.get('device').id).run()
+    return c.json({ ok: true })
+  })
 
   app.delete('/', async (c) => {
     await deleteDevice(c.env.DB, c.get('device').id)

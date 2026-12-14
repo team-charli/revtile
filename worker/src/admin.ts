@@ -31,6 +31,7 @@ import { readOnlyProblem } from './read-only'
 import { isStoreId, listProducts, setProductName, syncProducts } from './products'
 import { createDevice, deleteDevice, getDevice, listDevices } from './devices'
 import { KEEPS_STATUS, parseIngest } from './ingest'
+import { readMilestones } from './milestones'
 import { pairUrlFor, serverUrl } from './pairing'
 import { sendTest } from './push'
 import { recordChange } from './record'
@@ -248,7 +249,7 @@ export async function liveAnswer(env: Env, sql: string | undefined, environment:
   const answer = await runDataset(env.DB, text)
   if (answer.status !== 'ok') return { ok: false, message: answer.message }
   const mode = env.REVTILE_MODE === 'triceratops' ? 'triceratops' : 'raptor'
-  return { ok: true, body: { ...answer.rows[0], version: REVTILE_VERSION, mode } }
+  return { ok: true, body: { ...answer.rows[0], version: REVTILE_VERSION, mode, instance: env.REVTILE_INSTANCE ?? null } }
 }
 
 /** One user's entitlement, rows and events (newest first): GET /admin/users/:id and /device/users/:id. */
@@ -385,6 +386,41 @@ export function adminRoutes(opts: AppOptions = {}): Hono<AdminEnv> {
           events7d: counts.results.find((r) => r.store === store)?.n ?? 0,
         }
       }),
+    })
+  })
+
+  /** What is working, from what this RevTile has itself seen (never from what it was told): the
+   *  server, each store's notifications, the developer's backend asking (account tokens, access
+   *  checks), a store-verified purchase bound to a user and then granted access, and the phones.
+   *  `revtile doctor` prints it as setup's checklist. */
+  app.get('/setup', async (c) => {
+    const e = c.env
+    const milestones = await readMilestones(e.DB)
+    const at = (name: string): string | null => milestones.get(name)?.lastAt ?? null
+    const seen = await e.DB.prepare('SELECT store, last_seen_at, last_kind FROM pipe_seen').all<{ store: StoreId; last_seen_at: string; last_kind: string }>()
+    const configured: Record<StoreId, boolean> = {
+      apple: Boolean(e.APPLE_BUNDLE_ID),
+      google_play: Boolean(e.GOOGLE_PLAY_PACKAGE_NAME && e.GOOGLE_SERVICE_ACCOUNT_JSON),
+      stripe: Boolean(e.STRIPE_SECRET_KEY && e.STRIPE_WEBHOOK_SECRET),
+    }
+    const tokens = await e.DB.prepare('SELECT count(*) AS n, min(created_at) AS first FROM account_tokens').first<{ n: number; first: string | null }>()
+    const phones = await e.DB.prepare(
+      `SELECT count(*) AS paired, max(last_push_at) AS last_push_at, max(last_delivered_at) AS last_delivered_at,
+         (SELECT last_push_error FROM devices WHERE last_push_error IS NOT NULL ORDER BY last_push_at DESC LIMIT 1) AS last_push_error
+       FROM devices WHERE demo = 0`,
+    ).first<{ paired: number; last_push_at: string | null; last_delivered_at: string | null; last_push_error: string | null }>()
+    return c.json({
+      server: { version: REVTILE_VERSION, mode: e.REVTILE_MODE === 'triceratops' ? 'triceratops' : 'raptor', instance: e.REVTILE_INSTANCE ?? null, url: e.REVTILE_URL || null },
+      stores: STORE_IDS.map((store) => {
+        const s = seen.results.find((r) => r.store === store)
+        return { store, configured: configured[store], lastNotificationAt: s?.last_seen_at ?? null, lastNotificationKind: s?.last_kind ?? null }
+      }),
+      app: { tokensIssued: tokens?.n ?? 0, firstTokenAt: tokens?.first ?? null, lastEntitlementCheckAt: at('entitlement_checked') },
+      purchase: {
+        verifiedForUser: { sandbox: at('purchase_verified:sandbox'), production: at('purchase_verified:production') },
+        accessGranted: { sandbox: at('access_granted:sandbox'), production: at('access_granted:production') },
+      },
+      phone: { paired: phones?.paired ?? 0, lastPushAt: phones?.last_push_at ?? null, lastPushError: phones?.last_push_error ?? null, lastDeliveredAt: phones?.last_delivered_at ?? null },
     })
   })
 

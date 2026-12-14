@@ -29,5 +29,12 @@ export const MIGRATIONS: readonly { name: string; statements: readonly string[] 
     "statements": [
       "CREATE TABLE account_tokens (\n  user_id    TEXT PRIMARY KEY,\n  token      TEXT NOT NULL UNIQUE,\n  created_at TEXT NOT NULL\n)"
     ]
+  },
+  {
+    "name": "0005_setup.sql",
+    "statements": [
+      "CREATE TABLE milestones (\n  name      TEXT PRIMARY KEY,\n  first_at  TEXT NOT NULL,\n  last_at   TEXT NOT NULL\n)",
+      "ALTER TABLE devices ADD COLUMN last_delivered_at TEXT"
+    ]
   }
 ]

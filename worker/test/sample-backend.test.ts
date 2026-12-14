@@ -9,6 +9,7 @@ import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { createBackend } from '../../examples/sample-app/backend/src/app'
 import { createApp } from '../src/index'
+import { forgetMilestoneWrites } from '../src/milestones'
 import { TEST_INTERMEDIATE_DER_B64, TEST_LEAF_DER_B64, TEST_LEAF_PKCS8_B64, TEST_ROOT_DER_B64 } from './fixtures/apple-test-chain/chain'
 
 const BUNDLE = 'chat.charli.revtile.sample'
@@ -33,9 +34,12 @@ async function signTx(over: Record<string, unknown>): Promise<string> {
 const noNetwork = async (): Promise<Response> => { throw new Error('no network in this test') }
 
 let backend: ReturnType<typeof createBackend>
+let setup: () => Promise<{ purchase: { verifiedForUser: Record<string, string | null>; accessGranted: Record<string, string | null> } }>
 beforeAll(() => {
+  forgetMilestoneWrites()
   const revtile = createApp({ appleTrustAnchorDer: der(TEST_ROOT_DER_B64), fetcher: noNetwork })
-  const revtileEnv = { ...env, APPLE_BUNDLE_ID: BUNDLE }
+  const revtileEnv = { ...env, APPLE_BUNDLE_ID: BUNDLE, ADMIN_TOKEN: 'sample-admin' }
+  setup = async () => (await revtile.request('https://revtile.test/admin/setup', { headers: { Authorization: 'Bearer sample-admin' } }, revtileEnv, createExecutionContext())).json() as never
   const fetcher = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const ctx = createExecutionContext()
     const res = await revtile.request(String(input), init, revtileEnv, ctx)
@@ -75,6 +79,12 @@ describe('a sandbox purchase, from the app through this backend to RevTile and b
     // Access, and the server-side gate opens.
     expect((await req('/me/access', { session: alice })).body).toMatchObject({ access: true, productId: 'sample_pro_monthly', environment: 'sandbox' })
     expect((await req('/me/pro', { session: alice })).status).toBe(200)
+
+    // RevTile's own checklist now shows the purchase verified for a user, and access granted, in sandbox.
+    const s = await setup()
+    expect(s.purchase.verifiedForUser.sandbox).toEqual(expect.any(String))
+    expect(s.purchase.accessGranted.sandbox).toEqual(expect.any(String))
+    expect(s.purchase.accessGranted.production).toBeNull()
 
     // Bob can't restore Alice's purchase onto his account, and still has no access.
     const stolen = await req('/me/purchases/apple', { method: 'POST', session: bob, body: { signedTransaction: signed } })

@@ -6,6 +6,7 @@ import { tokenFor } from './accounts'
 import { entitlementFor, renewalLagHours, tokensMatch } from './entitlement'
 import type { Env } from './env'
 import { googleRoutes } from './google/routes'
+import { later, noteMilestone } from './milestones'
 import type { AppOptions } from './options'
 import { d1Store } from './store'
 import { stripeRoutes } from './stripe/routes'
@@ -21,7 +22,11 @@ export function createApp(opts: AppOptions = {}): Hono<{ Bindings: Env }> {
     const token = header.startsWith('Bearer ') ? header.slice(7) : ''
     if (!tokensMatch(token, c.env.ENTITLEMENT_TOKEN ?? '')) return c.json({ error: 'unauthorized' }, 401)
     const subs = await d1Store(c.env.DB).forUser(c.req.param('user_id'))
-    return c.json(entitlementFor(subs, now(), renewalLagHours(c.env.RENEWAL_LAG_HOURS)))
+    const answer = entitlementFor(subs, now(), renewalLagHours(c.env.RENEWAL_LAG_HOURS))
+    // Setup's proof that the backend asks, and that a purchase gave someone access.
+    await later(c, noteMilestone(c.env.DB, 'entitlement_checked', now()))
+    if (answer.access && answer.environment) await later(c, noteMilestone(c.env.DB, `access_granted:${answer.environment}`, now()))
+    return c.json(answer)
   })
 
   /** The developer's server asks for its user's account token, which its app passes to Apple
@@ -35,6 +40,7 @@ export function createApp(opts: AppOptions = {}): Hono<{ Bindings: Env }> {
     const userId = typeof body.userId === 'string' ? body.userId.trim() : ''
     if (!userId) return c.json({ error: 'userId is required' }, 400)
     const accountToken = await tokenFor(c.env.DB, userId, now())
+    await later(c, noteMilestone(c.env.DB, 'token_issued', now()))
     return c.json({ userId, appAccountToken: accountToken, obfuscatedAccountId: accountToken })
   })
 

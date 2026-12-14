@@ -1,5 +1,6 @@
 import { Hono, type Context } from 'hono'
 import { callerOf, mayBind } from '../accounts'
+import { later, noteMilestone } from '../milestones'
 import { hasAccess, isPaying, renewalLagHours } from '../entitlement'
 import type { Env } from '../env'
 import type { AppOptions } from '../options'
@@ -229,6 +230,7 @@ export function appleRoutes(opts: AppOptions): Hono<{ Bindings: Env }> {
     const { subscription: s, duplicate } = existing && lapsed
       ? { subscription: existing, duplicate: true }
       : await recordChange(c.env, c.executionCtx, change.sub, change.event, opts.fetcher)
+    if (s.userId) await later(c, noteMilestone(c.env.DB, `purchase_verified:${s.environment}`, nowMs))
     return c.json({
       paying: isPaying(s, nowMs, renewalLagHours(c.env.RENEWAL_LAG_HOURS)),
       access: hasAccess(s, nowMs, renewalLagHours(c.env.RENEWAL_LAG_HOURS)),

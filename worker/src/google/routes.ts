@@ -1,4 +1,5 @@
 import { Hono, type Context } from 'hono'
+import { later, noteMilestone } from '../milestones'
 import { hasAccess, isPaying, renewalLagHours } from '../entitlement'
 import { callerOf, mayBind } from '../accounts'
 import type { Env } from '../env'
@@ -197,6 +198,7 @@ export function googleRoutes(opts: AppOptions): Hono<{ Bindings: Env }> {
     if (!subscription) return c.json({ error: 'purchase not recorded' }, 500)
     if (subscription.userId === null && claimedUser) subscription = (await d1Store(c.env.DB).attachUser('google_play', token, claimedUser)) ?? subscription
     const acknowledged = await ensureAcknowledged(c.env, play, token, fetcher)
+    if (subscription.userId) await later(c, noteMilestone(c.env.DB, `purchase_verified:${subscription.environment}`, now()))
     return c.json({
       paying: isPaying(subscription, now(), renewalLagHours(c.env.RENEWAL_LAG_HOURS)),
       access: hasAccess(subscription, now(), renewalLagHours(c.env.RENEWAL_LAG_HOURS)),
