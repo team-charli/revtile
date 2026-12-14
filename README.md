@@ -4,22 +4,48 @@
 
 **Only dinosaurs stand between you and your money.**
 
-RevTile is your own subscription backend and revenue dashboard, set up for you by Claude Code. It does the job RevenueCat does: it hears from the App Store, Google Play and Stripe every time someone subscribes, renews, cancels or gets refunded. It checks that each message is genuine, keeps the record of who is paying, and answers your app when it asks. Then it draws the whole business as a loud, neon, dino-pajama dashboard inside Claude.
+RevTile is your own subscription backend and revenue dashboard, set up for you by Claude Code. It does the job RevenueCat does: it hears from the App Store, Google Play and Stripe every time someone subscribes, renews, cancels or gets refunded. It checks that each message is genuine, keeps the record of who is paying, and answers your app when it asks. Then it draws the whole business as a loud, 8-bit dinosaur dashboard inside Claude.
 
-It runs on **your** Cloudflare account, writes to **your** PostHog, and draws in **your** Claude. RevTile itself runs nothing and sees nothing. It takes no cut.
+> **RevTile is self-hosted.** There is no RevTile service, no RevTile account and no RevTile server. You deploy the code to **your** Cloudflare account, it writes to **your** database and **your** PostHog, and the dashboard lives in **your** Claude. Charli Family Corporation never sees your data, never touches your money and takes no cut. If this repository disappeared tomorrow, your copy would keep running.
 
 ## Why
 
-RevenueCat charges nothing below $2,500 a month of tracked revenue, then 1% of all of it. The $2,500 is a threshold, not an allowance. The 1% is taken on the sticker price, before Apple's and Google's commission and before tax. It doesn't move your money. It watches notifications and keeps a table.
+RevenueCat charges nothing below $2,500 a month of tracked revenue, then 1% of all of it. The $2,500 is a threshold, not an allowance: at $2,520 a month you pay 1% of the whole $2,520. The 1% is taken on what your customers paid, before Apple's and Google's commission and before tax. RevenueCat doesn't move your money. It watches the stores' notifications and keeps a table.
 
-| Paying subscribers at $60/month | RevenueCat per year |
-|---:|---:|
-| 100 | $720 |
-| 1,000 | $7,200 |
-| 10,000 | $72,000 |
-| 100,000 | $720,000 |
+### What it costs
 
-RevTile costs what Cloudflare's free tier costs: nothing, at almost any indie scale.
+At $60 a month per subscriber, with RevenueCat's list price ([pricing](https://www.revenuecat.com/pricing); Enterprise prices are negotiated):
+
+| Paying subscribers | Your revenue per month | RevenueCat per month | RevenueCat per year | RevTile per year |
+|---:|---:|---:|---:|---:|
+| 41 | $2,460 | $0 | $0 | $0 |
+| 42 | $2,520 | $25.20 | $302 | $0 |
+| 100 | $6,000 | $60 | $720 | $0 |
+| 1,000 | $60,000 | $600 | $7,200 | $0 |
+| 10,000 | $600,000 | $6,000 | $72,000 | $0 |
+| 100,000 | $6,000,000 | $60,000 | $720,000 | $0 to $60 |
+
+RevTile's column is what its pieces cost on their own free tiers:
+
+- **Cloudflare Workers:** 100,000 requests a day ([pricing](https://developers.cloudflare.com/workers/platform/pricing/)).
+- **D1:** 100,000 rows written and 5 million read a day, 5 GB stored ([pricing](https://developers.cloudflare.com/d1/platform/pricing/)).
+- **PostHog:** 1 million events and 1 million warehouse rows a month ([pricing](https://posthog.com/pricing)).
+
+Store notifications use a sliver of that. A renewal is one request and two rows, so 100,000 subscribers renewing monthly is about 3,300 a day. What can pass the free tier is your own app asking `/entitlement` more than 100,000 times a day. Cloudflare's Workers Paid plan then costs $5 a month, which is the $60. The stores' own commission is the same either way.
+
+### Where your data goes
+
+| | RevenueCat | RevTile |
+|---|---|---|
+| Who runs it | RevenueCat, Inc. | You, on your own accounts |
+| Where your customers' subscription records live | RevenueCat's servers and its sub-processors ([list](https://www.revenuecat.com/subprocessors)) | Your Cloudflare D1 database |
+| Who can read them | RevenueCat, its sub-processors, and you | You, plus Cloudflare as your host. No third company is in the path |
+| Rights over data derived from your customers' data | Its [Terms](https://www.revenuecat.com/terms), §4.3 and §4.4 (last modified March 20, 2024): it may "collect and analyze" information "concerning Customer Data and data derived therefrom", use it "for other RevenueCat offerings", and disclose it "in aggregate or other de-identified form in connection with its business", during and after your contract. It owns that aggregated or de-identified data | None. RevTile is MIT code with no company behind the running copy |
+| Your numbers in cross-industry benchmarks | Its [State of Subscription Apps 2026](https://www.revenuecat.com/state-of-subscription-apps) is built on aggregated, anonymized data from 115,000+ apps using RevenueCat | Never pooled with anyone else's |
+| Your revenue figures on someone else's dashboard | Yes, theirs | No. The dashboard runs in your Claude, on your connectors |
+| Leaving | Export, then rebuild elsewhere | Nothing to leave. It is your SQL database |
+
+To be fair to RevenueCat: we found no evidence that it sells your customers' personal data. Its [privacy policy](https://www.revenuecat.com/privacy) and [data processing agreement](https://www.revenuecat.com/dpa) set limits on personal data. What its terms keep is the right to learn from, and publish in aggregate, the business your app does. With RevTile there's no one to grant that right to.
 
 RevTile is Charli Family Corporation's first open-source release. It is the setup [Charli](https://charli.chat) runs in production, packaged so you can run it too.
 
