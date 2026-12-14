@@ -155,7 +155,7 @@ export interface PubSubSubscriptionCheck {
 }
 
 /** Reads `GOOGLE_PUBSUB_SUBSCRIPTION` (`projects/<p>/subscriptions/<s>`, or a
- *  bare name in the service account's project) for the daily pipe check. */
+ *  bare name in the service account's project) for the reconcile's pipe check. */
 export async function getPubSubSubscription(env: Env, fetcher: typeof fetch = fetch): Promise<PubSubSubscriptionCheck> {
   const none = { hasPushConfig: false, pushEndpoint: null, expirationTtl: null }
   const raw = env.GOOGLE_PUBSUB_SUBSCRIPTION

@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:test'
 import { beforeEach, describe, expect, it } from 'vitest'
+import { DEFAULT_RENEWAL_LAG_HOURS } from '../src/entitlement'
 import type { Env } from '../src/env'
 import { ALLOWANCE_HOURS, reconcile } from '../src/reconcile'
 import { d1Store } from '../src/store'
@@ -64,10 +65,21 @@ describe('reconcile', () => {
 
   it('leaves a row inside its allowance alone', async () => {
     const store = d1Store(env.DB)
-    await store.applyChange(row({ periodEnd: iso(NOW - 10 * 3_600_000) }), { store: 'stripe', storeRef: 'sub_1', type: 'started', storeType: 't', occurredAt: iso(NOW - 86_400_000), priceMicros: 1, currency: 'USD', payloadHash: 'p0' })
+    await store.applyChange(row({ periodEnd: iso(NOW - 3 * 3_600_000) }), { store: 'stripe', storeRef: 'sub_1', type: 'started', storeType: 't', occurredAt: iso(NOW - 86_400_000), priceMicros: 1, currency: 'USD', payloadHash: 'p0' })
     const result = await reconcile(stripeEnv, store, { now: () => NOW, fetcher: api({ '/v1/webhook_endpoints': endpoints }) })
     expect(result.checked).toBe(0)
-    expect(ALLOWANCE_HOURS.stripe).toBe(24)
+  })
+
+  it('re-reads a Stripe row seven hours past its period, inside the renewal lag', async () => {
+    const store = d1Store(env.DB)
+    await store.applyChange(row({ periodEnd: iso(NOW - 7 * 3_600_000) }), { store: 'stripe', storeRef: 'sub_1', type: 'started', storeType: 't', occurredAt: iso(NOW - 86_400_000), priceMicros: 1, currency: 'USD', payloadHash: 'p0' })
+    const result = await reconcile(stripeEnv, store, { now: () => NOW, fetcher: api({ '/v1/subscriptions/sub_1': stripeLive(NOW - 7 * 3_600_000, 'canceled'), '/v1/webhook_endpoints': endpoints }) })
+    expect(result).toMatchObject({ checked: 1, changed: 1 })
+  })
+
+  it('allows each store less than the renewal lag, so a run every six hours catches a dropped renewal before access ends', () => {
+    expect(ALLOWANCE_HOURS).toEqual({ apple: 12, google_play: 12, stripe: 6 })
+    for (const hours of Object.values(ALLOWANCE_HOURS)) expect(hours + 6).toBeLessThanOrEqual(DEFAULT_RENEWAL_LAG_HOURS)
   })
 
   it('counts a store it cannot read as failed and carries on', async () => {

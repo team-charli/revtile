@@ -15,10 +15,17 @@ const ISSUERS = new Set(['https://accounts.google.com', 'accounts.google.com'])
 const JWKS_TTL_MS = 10 * 60 * 1000
 const CLOCK_SKEW_S = 60
 
+/** An unknown kid re-reads Google's keys at most this often, so requests that
+ *  carry made-up kids (no authentication needed to send one) cannot make the
+ *  Worker fetch Google's certs on every request. */
+const JWKS_REFETCH_MIN_MS = 60 * 1000
+
 let jwksCache: { jwks: JsonWebKeySet; expiresAtMs: number } | null = null
+let lastJwksFetchMs = Number.NEGATIVE_INFINITY
 
 async function fetchGoogleJwks(fetcher: typeof fetch, nowMs: number, force: boolean): Promise<JsonWebKeySet> {
-  if (!force && jwksCache && jwksCache.expiresAtMs > nowMs) return jwksCache.jwks
+  if (jwksCache && (force ? nowMs - lastJwksFetchMs < JWKS_REFETCH_MIN_MS : jwksCache.expiresAtMs > nowMs)) return jwksCache.jwks
+  lastJwksFetchMs = nowMs
   const res = await fetcher(GOOGLE_CERTS_URL)
   if (!res.ok) throw new Error(`Google certs answered ${res.status}`)
   const jwks = (await res.json()) as JsonWebKeySet
@@ -74,7 +81,7 @@ export async function verifyPubSubPush(authHeader: string | null, env: Env, jwks
     jwk = pick(jwks)
   } else {
     jwk = pick(await fetchGoogleJwks(fetcher, nowMs, false))
-    // Google rotates keys; an unknown kid earns one fresh read.
+    // Google rotates keys; an unknown kid earns a fresh read, at most one a minute.
     if (!jwk) jwk = pick(await fetchGoogleJwks(fetcher, nowMs, true))
   }
   if (!jwk || !jwk.n || !jwk.e) throw new PubSubAuthError(`no Google key for kid ${String(kid)}`)

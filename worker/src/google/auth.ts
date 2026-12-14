@@ -2,7 +2,7 @@
  *  access token (RFC 7523 JWT bearer flow), WebCrypto only, no libraries. */
 
 export const ANDROID_PUBLISHER_SCOPE = 'https://www.googleapis.com/auth/androidpublisher'
-/** Pub/Sub read, for the daily check that the push subscription still exists
+/** Pub/Sub read, for the reconcile's check that the push subscription still exists
  *  (the service account needs roles/pubsub.viewer on its project). */
 export const PUBSUB_SCOPE = 'https://www.googleapis.com/auth/pubsub'
 export const DEFAULT_TOKEN_URI = 'https://oauth2.googleapis.com/token'

@@ -251,6 +251,23 @@ describe('POST /google/rtdn', () => {
     expect(await count('events')).toBe(0)
   })
 
+  it('marks the Play pipe seen on a test notification and writes no event', async () => {
+    await env.DB.exec('DELETE FROM pipe_seen;')
+    const s = stub()
+    const res = await rtdn({ version: '1.0', packageName: PKG, eventTimeMillis: String(EVENT_TIME), testNotification: { version: '1.0' } }, s)
+    expect(res.status).toBe(200)
+    expect(await env.DB.prepare('SELECT store, last_seen_at, last_kind FROM pipe_seen').all()).toMatchObject({ results: [{ store: 'google_play', last_seen_at: '2026-12-14T00:00:00Z', last_kind: 'testNotification' }] })
+    expect(await count('events')).toBe(0)
+    expect(s.calls).toEqual([])
+  })
+
+  it('does not mark the pipe seen for a push it refuses', async () => {
+    await env.DB.exec('DELETE FROM pipe_seen;')
+    const res = await rtdn({ version: '1.0', packageName: PKG, testNotification: { version: '1.0' } }, stub(), 'msg-1', await oidc({ aud: 'https://elsewhere.test' }))
+    expect(res.status).toBe(401)
+    expect(await env.DB.prepare('SELECT count(*) AS n FROM pipe_seen').first<{ n: number }>()).toEqual({ n: 0 })
+  })
+
   it('ignores a notification for another package', async () => {
     const s = stub({ 'tok-1': purchase() })
     const res = await rtdn(subNote(PLAY_NOTIFICATION.PURCHASED, 'tok-1', 'com.someone.else'), s)
@@ -338,6 +355,27 @@ describe('POST /google/rtdn', () => {
     expect(await count('events')).toBe(0)
   })
 
+  it('answers 502 when Play does not know a token RevTile has no row for yet, so Pub/Sub redelivers', async () => {
+    for (const status of [404, 400]) {
+      const s = stub({ 'tok-new': status })
+      const res = await rtdn(subNote(PLAY_NOTIFICATION.PURCHASED, 'tok-new'), s, `msg-${status}`)
+      expect(res.status).toBe(502)
+    }
+    expect(await count('subscriptions')).toBe(0)
+    expect(await count('events')).toBe(0)
+  })
+
+  it('answers 200 when Play says the token is gone (410), or does not know a token already on record', async () => {
+    expect((await rtdn(subNote(PLAY_NOTIFICATION.PURCHASED, 'tok-gone'), stub({ 'tok-gone': 410 }))).status).toBe(200)
+    const s = stub({ 'tok-1': purchase() })
+    await rtdn(subNote(PLAY_NOTIFICATION.PURCHASED), s)
+    for (const status of [404, 400]) {
+      s.purchases.set('tok-1', status)
+      expect((await rtdn(subNote(PLAY_NOTIFICATION.CANCELED), s, `msg-k${status}`)).status).toBe(200)
+    }
+    expect(await eventTypes()).toEqual(['started'])
+  })
+
   it('answers 404 while Google Play is not configured', async () => {
     const s = stub({ 'tok-1': purchase() })
     for (const missing of [{ GOOGLE_PLAY_PACKAGE_NAME: undefined }, { GOOGLE_SERVICE_ACCOUNT_JSON: undefined }]) {
@@ -414,6 +452,29 @@ describe('verifyPubSubPush', () => {
     }
     await verifyPubSubPush(await oidc(), googleEnv(), undefined, { fetcher, nowMs: NOW })
     expect(urls).toEqual(['https://www.googleapis.com/oauth2/v3/certs'])
+  })
+  it('re-reads Google\'s keys for an unknown kid at most once a minute', async () => {
+    // Runs after the test above: the module's key cache is shared, so these
+    // times sit a day past it, where that cache has expired.
+    let fetches = 0
+    const fetcher: typeof fetch = async () => {
+      fetches++
+      return Response.json(jwks)
+    }
+    const t0 = NOW + 86_400_000
+    const at = async (ms: number, kid: string) =>
+      verifyPubSubPush(await oidc({ iat: ms / 1000, exp: ms / 1000 + 3600 }, oidcKeys.privateKey, kid), googleEnv(), undefined, { fetcher, nowMs: ms })
+    await expect(at(t0, 'rotated-kid')).rejects.toThrow(/no Google key/)
+    expect(fetches).toBe(1)
+    await expect(at(t0 + 1_000, 'rotated-kid')).rejects.toThrow(/no Google key/)
+    await expect(at(t0 + 30_000, 'another-kid')).rejects.toThrow(/no Google key/)
+    expect(fetches).toBe(1)
+    await expect(at(t0 + 61_000, 'rotated-kid')).rejects.toThrow(/no Google key/)
+    expect(fetches).toBe(2)
+    await expect(at(t0 + 62_000, 'rotated-kid')).rejects.toThrow(/no Google key/)
+    expect(fetches).toBe(2)
+    await expect(at(t0 + 63_000, 'test-kid')).resolves.toBeUndefined()
+    expect(fetches).toBe(2)
   })
 })
 

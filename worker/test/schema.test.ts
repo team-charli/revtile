@@ -13,6 +13,11 @@ describe('schema', () => {
   it('has every column of both tables', async () => {
     expect(await columns('subscriptions')).toEqual(SUB_COLUMNS)
     expect(await columns('events')).toEqual(EVENT_COLUMNS)
+    expect(await columns('pipe_seen')).toEqual(['store', 'last_seen_at', 'last_kind'])
+  })
+
+  it('keeps pipe_seen to the three stores', async () => {
+    await expect(env.DB.prepare(`INSERT INTO pipe_seen (store, last_seen_at, last_kind) VALUES ('amazon', 'x', 'y')`).run()).rejects.toThrow(/CHECK/)
   })
 
   it('refuses a second event with the same payload hash', async () => {

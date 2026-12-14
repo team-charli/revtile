@@ -1,4 +1,4 @@
-import { isoUtc, type EventInput, type EventType, type StoreId, type Subscription, type SubscriptionInput } from './types'
+import { isoUtc, type EventInput, type EventType, type StoreId, type SubStatus, type Subscription, type SubscriptionInput } from './types'
 
 /** Where RevTile keeps its record. D1 in Raptor Mode; the interface is the seam
  *  a Durable Object, a local SQLite file or Postgres can fill later. */
@@ -14,8 +14,11 @@ export interface RevtileStore {
   lastEventType(subscriptionId: string, types: readonly EventType[]): Promise<EventType | null>
   forUser(userId: string): Promise<Subscription[]>
   /** Rows still counted as live whose period (or grace) ended more than the
-   *  store's allowance ago with no renewal: what the daily reconcile re-reads. */
+   *  store's allowance ago with no renewal: what the reconcile re-reads. */
   staleActive(nowIso: string, allowanceHours: Record<StoreId, number>): Promise<Subscription[]>
+  /** Notes that a verified notification of `kind` (the store's own name for
+   *  it) arrived from `store` at `atIso`: the pipe heartbeat setup reads. */
+  markPipeSeen(store: StoreId, kind: string, atIso: string): Promise<void>
 }
 
 interface Row {
@@ -61,16 +64,26 @@ export async function sha256Hex(text: string): Promise<string> {
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('')
 }
 
+const TERMINAL: ReadonlySet<SubStatus> = new Set(['expired', 'refunded'])
+
 /** The newer of what is stored and what arrived. A notification about an older
  *  period than the row already holds (stores deliver out of order) leaves the
- *  row's period, status and price alone; it still lands in the ledger. */
-function merge(existing: Subscription | null, input: SubscriptionInput): SubscriptionInput {
+ *  row's period, status and price alone; it still lands in the ledger. A row
+ *  that has ended (expired or refunded) is not brought back to life by stale
+ *  news of the same period: only a strictly newer period, or a `recovered`
+ *  event (a deliberate revival, such as Apple's REFUND_REVERSED), moves it to a
+ *  live status again. */
+function merge(existing: Subscription | null, input: SubscriptionInput, eventType: EventType): SubscriptionInput {
   if (!existing) return input
   const userId = existing.userId ?? input.userId
   const stale = existing.periodEnd !== null && input.periodEnd !== null && input.periodEnd < existing.periodEnd
   if (stale) return { ...existing, userId }
+  const newer = input.periodEnd !== null && (existing.periodEnd === null || input.periodEnd > existing.periodEnd)
+  const resurrects = TERMINAL.has(existing.status) && !TERMINAL.has(input.status) && !newer && eventType !== 'recovered'
+  const ending = resurrects ? { status: existing.status, graceUntil: existing.graceUntil, autoRenew: existing.autoRenew } : {}
   return {
     ...input,
+    ...ending,
     userId,
     productId: input.productId || existing.productId,
     priceMicros: input.priceMicros ?? existing.priceMicros,
@@ -116,7 +129,7 @@ export function d1Store(db: D1Database): RevtileStore {
       }
 
       const now = isoUtc(Date.now())
-      const m = merge(existing, input)
+      const m = merge(existing, input, event.type)
       const id = existing?.id ?? crypto.randomUUID()
       await db.batch([
         db.prepare(
@@ -159,6 +172,16 @@ export function d1Store(db: D1Database): RevtileStore {
         .bind(cutoff('apple'), cutoff('google_play'), cutoff('stripe'))
         .all<Row>()
       return results.map(fromRow)
+    },
+
+    async markPipeSeen(store, kind, atIso) {
+      await db
+        .prepare(
+          `INSERT INTO pipe_seen (store, last_seen_at, last_kind) VALUES (?, ?, ?)
+           ON CONFLICT (store) DO UPDATE SET last_seen_at = excluded.last_seen_at, last_kind = excluded.last_kind`,
+        )
+        .bind(store, atIso, kind)
+        .run()
     },
   }
 }

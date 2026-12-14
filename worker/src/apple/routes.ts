@@ -1,10 +1,10 @@
 import { Hono, type Context } from 'hono'
-import { isPaying } from '../entitlement'
+import { isPaying, renewalLagHours } from '../entitlement'
 import type { Env } from '../env'
 import type { AppOptions } from '../options'
 import { recordChange } from '../record'
 import { d1Store, sha256Hex } from '../store'
-import type { EventType } from '../types'
+import { isoUtc, type EventType } from '../types'
 import { verifyAppleJWS } from './jws'
 import {
   AUTO_RENEWABLE,
@@ -85,11 +85,21 @@ export function appleRoutes(opts: AppOptions): Hono<{ Bindings: Env }> {
       if (err instanceof AppleShapeError) return c.json({ error: err.message }, 400)
       throw err
     }
+    const kind = notification.subtype ? `${notification.notificationType}/${notification.subtype}` : notification.notificationType
+    const pipeSeen = () => d1Store(c.env.DB).markPipeSeen('apple', kind, isoUtc(now()))
     const data = notification.data
-    if (!data || data.bundleId !== bundleId) {
-      console.warn(`revtile: Apple notification for bundle ${String(data?.bundleId)} refused`)
+    if (!data) {
+      // Signed by Apple but about no one subscription (a SUMMARY, an external
+      // purchase token): proof the pipe works, nothing to record.
+      await pipeSeen()
+      console.log(`revtile: Apple ${kind} carries no data; nothing to record`)
+      return c.json({ received: true })
+    }
+    if (data.bundleId !== bundleId) {
+      console.warn(`revtile: Apple notification for bundle ${String(data.bundleId)} refused`)
       return unauthorized(c)
     }
+    await pipeSeen()
 
     const signedTx = data.signedTransactionInfo
     if (!signedTx) {
@@ -121,7 +131,6 @@ export function appleRoutes(opts: AppOptions): Hono<{ Bindings: Env }> {
 
     const change = appleChange(notification, tx, renewal, await sha256Hex(signedPayload), await priorOf(c.env.DB, tx.originalTransactionId))
     if (!change) {
-      const kind = notification.subtype ? `${notification.notificationType}/${notification.subtype}` : notification.notificationType
       console.log(`revtile: Apple ${kind} changes nothing RevTile records`)
       return c.json({ received: true })
     }
@@ -166,7 +175,7 @@ export function appleRoutes(opts: AppOptions): Hono<{ Bindings: Env }> {
       ? { subscription: existing, duplicate: true }
       : await recordChange(c.env, c.executionCtx, change.sub, change.event, opts.fetcher)
     return c.json({
-      paying: isPaying(s, nowMs),
+      paying: isPaying(s, nowMs, renewalLagHours(c.env.RENEWAL_LAG_HOURS)),
       status: s.status,
       productId: s.productId,
       until: s.graceUntil && s.periodEnd && s.graceUntil > s.periodEnd ? s.graceUntil : s.periodEnd,

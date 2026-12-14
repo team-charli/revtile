@@ -99,3 +99,18 @@ describe('d1Store.attachUser', () => {
     expect(again.subscription.userId).toBe('user-3')
   })
 })
+
+describe('d1Store.markPipeSeen', () => {
+  it('keeps one row per store, the latest sighting and its kind', async () => {
+    await env.DB.exec('DELETE FROM pipe_seen;')
+    const store = d1Store(env.DB)
+    await store.markPipeSeen('stripe', 'customer.created', '2026-12-14T00:00:00Z')
+    await store.markPipeSeen('stripe', 'invoice.paid', '2026-12-14T01:00:00Z')
+    await store.markPipeSeen('apple', 'TEST', '2026-12-14T02:00:00Z')
+    const { results } = await env.DB.prepare('SELECT store, last_seen_at, last_kind FROM pipe_seen ORDER BY store').all()
+    expect(results).toEqual([
+      { store: 'apple', last_seen_at: '2026-12-14T02:00:00Z', last_kind: 'TEST' },
+      { store: 'stripe', last_seen_at: '2026-12-14T01:00:00Z', last_kind: 'invoice.paid' },
+    ])
+  })
+})

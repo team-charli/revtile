@@ -54,13 +54,14 @@ function event(type: string, object: Json, extra: { previous?: Json; livemode?: 
 
 /** Answers Stripe API reads by path; anything unstubbed is a 404, and every
  *  call is kept so tests can say what was read. */
-function stripeApi(routes: Record<string, Json> = {}): { fetcher: typeof fetch; calls: string[] } {
+function stripeApi(routes: Record<string, Json | number> = {}): { fetcher: typeof fetch; calls: string[] } {
   const calls: string[] = []
   const fetcher = async (input: RequestInfo | URL): Promise<Response> => {
     const url = new URL(input instanceof Request ? input.url : String(input))
     calls.push(url.pathname + url.search)
     const body = routes[url.pathname]
-    if (!body) return Response.json({ error: { type: 'invalid_request_error', message: `no stub for ${url.pathname}` } }, { status: 404 })
+    if (typeof body === 'number') return Response.json({ error: { type: 'api_error', message: `stubbed ${body}` } }, { status: body })
+    if (!body) return Response.json({ error: { type: 'invalid_request_error', code: 'resource_missing', message: `No such object: ${url.pathname}` } }, { status: 404 })
     return Response.json(body)
   }
   return { fetcher, calls }
@@ -126,6 +127,29 @@ describe('POST /stripe/webhook: verification', () => {
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ received: true, outcome: 'ignored' })
     expect(await rows()).toHaveLength(0)
+  })
+})
+
+describe('POST /stripe/webhook: pipe heartbeat', () => {
+  async function seen() {
+    return (await env.DB.prepare('SELECT store, last_seen_at, last_kind FROM pipe_seen').all<Json>()).results
+  }
+
+  it('marks the Stripe pipe seen on an event type RevTile ignores, and writes no event', async () => {
+    await env.DB.exec('DELETE FROM pipe_seen;')
+    const res = await send(event('customer.created', { id: 'cus_1', object: 'customer' }))
+    expect(await res.json()).toEqual({ received: true, outcome: 'ignored' })
+    const [row] = await seen()
+    expect(row).toMatchObject({ store: 'stripe', last_kind: 'customer.created' })
+    expect(Number.isNaN(Date.parse(String(row?.last_seen_at)))).toBe(false)
+    expect(await events()).toHaveLength(0)
+    expect(await rows()).toHaveLength(0)
+  })
+
+  it('does not mark the pipe seen for a forged event', async () => {
+    await env.DB.exec('DELETE FROM pipe_seen;')
+    expect((await send(event('customer.created', { id: 'cus_1', object: 'customer' }), undefined, { signature: 't=1,v1=deadbeef' })).status).toBe(401)
+    expect(await seen()).toHaveLength(0)
   })
 })
 
@@ -215,6 +239,16 @@ describe('POST /stripe/webhook: subscriptions', () => {
     await send(event('customer.subscription.deleted', subscription({ status: 'canceled' })))
     expect((await rows())[0]).toMatchObject({ status: 'expired', auto_renew: 0 })
     expect((await events()).map((e) => e.type)).toEqual(['started', 'expired'])
+    expect(await paying('user-1', '2026-12-10T00:00:00Z')).toBe(false)
+  })
+
+  it('keeps a deleted subscription expired when a late update snapshot of the same period arrives', async () => {
+    await send(event('customer.subscription.created', subscription()))
+    await send(event('customer.subscription.deleted', subscription({ status: 'canceled' })))
+    const late = await send(event('customer.subscription.updated', subscription({ cancel_at_period_end: true }), { previous: { cancel_at_period_end: false } }))
+    expect(await late.json()).toEqual({ received: true, outcome: 'recorded' })
+    expect((await rows())[0]).toMatchObject({ status: 'expired', auto_renew: 0, period_end: '2027-01-01T00:00:00Z' })
+    expect((await events()).map((e) => e.type)).toEqual(['started', 'expired', 'canceled'])
     expect(await paying('user-1', '2026-12-10T00:00:00Z')).toBe(false)
   })
 })
@@ -314,24 +348,56 @@ describe('POST /stripe/webhook: invoices and charges', () => {
     expect(await paying('user-1', '2026-12-10T00:00:00Z')).toBe(false)
   })
 
-  it('answers 500 when the subscription cannot be read, so Stripe retries', async () => {
-    const res = await send(event('invoice.payment_failed', invoice()), stripeApi())
+  it('answers 500 when Stripe fails or cannot be reached, so Stripe retries', async () => {
+    const res = await send(event('invoice.payment_failed', invoice()), stripeApi({ '/v1/subscriptions/sub_1': 500 }))
     expect(res.status).toBe(500)
+    const offline: typeof fetch = async () => { throw new TypeError('network down') }
+    expect((await send(event('invoice.payment_failed', invoice()), { fetcher: offline, calls: [] })).status).toBe(500)
     expect(await rows()).toHaveLength(0)
+  })
+
+  it('answers 200 ignored when the subscription no longer exists at Stripe, so Stripe stops retrying', async () => {
+    const api = stripeApi()
+    const res = await send(event('invoice.payment_failed', invoice()), api)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ received: true, outcome: 'ignored' })
+    expect(api.calls).toContain('/v1/subscriptions/sub_1')
+    expect(await rows()).toHaveLength(0)
+    expect(await events()).toHaveLength(0)
   })
 
   const charge = (over: Json = {}): Json => ({
     id: 'ch_1', object: 'charge', amount: 5999, amount_refunded: 5999, refunded: true, currency: 'usd', livemode: true, invoice: 'in_1', ...over,
   })
 
-  it('records a full refund as refunded, ending access', async () => {
-    await send(event('customer.subscription.created', subscription()))
-    const api = stripeApi({ '/v1/invoices/in_1': invoice(), '/v1/subscriptions/sub_1': subscription() })
+  it('records a full refund of the latest invoice\'s charge as refunded, ending access', async () => {
+    await send(event('customer.subscription.created', subscription({ latest_invoice: 'in_1' })))
+    const api = stripeApi({ '/v1/invoices/in_1': invoice(), '/v1/subscriptions/sub_1': subscription({ latest_invoice: 'in_1' }) })
     await send(event('charge.refunded', charge(), { previous: { amount_refunded: 0, refunded: false } }), api)
     expect((await rows())[0]).toMatchObject({ status: 'refunded' })
     const evs = await events()
     expect(evs.map((e) => e.type)).toEqual(['started', 'refunded'])
     expect(evs[1]).toMatchObject({ price_micros: 59_990_000, currency: 'USD' })
+    expect(await paying('user-1', '2026-12-10T00:00:00Z')).toBe(false)
+  })
+
+  it('keeps paying when a full refund is of an older invoice\'s charge and the current period is paid', async () => {
+    await send(event('customer.subscription.created', subscription({ latest_invoice: 'in_2' })))
+    const api = stripeApi({ '/v1/invoices/in_1': invoice(), '/v1/subscriptions/sub_1': subscription({ latest_invoice: 'in_2' }) })
+    const res = await send(event('charge.refunded', charge(), { previous: { amount_refunded: 0, refunded: false } }), api)
+    expect(await res.json()).toEqual({ received: true, outcome: 'recorded' })
+    expect((await rows())[0]).toMatchObject({ status: 'active', auto_renew: 1 })
+    const evs = await events()
+    expect(evs.map((e) => e.type)).toEqual(['started', 'refunded'])
+    expect(evs[1]).toMatchObject({ price_micros: 59_990_000, currency: 'USD' })
+    expect(await paying('user-1', '2026-12-10T00:00:00Z')).toBe(true)
+  })
+
+  it('records a full refund of an older invoice\'s charge as refunded when the subscription is canceled', async () => {
+    await send(event('customer.subscription.created', subscription({ latest_invoice: 'in_2' })))
+    const api = stripeApi({ '/v1/invoices/in_1': invoice(), '/v1/subscriptions/sub_1': subscription({ status: 'canceled', latest_invoice: 'in_2' }) })
+    await send(event('charge.refunded', charge(), { previous: { amount_refunded: 0, refunded: false } }), api)
+    expect((await rows())[0]).toMatchObject({ status: 'refunded', auto_renew: 0 })
     expect(await paying('user-1', '2026-12-10T00:00:00Z')).toBe(false)
   })
 

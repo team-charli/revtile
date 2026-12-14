@@ -290,11 +290,19 @@ export function appleChange(
         sub: { ...sub, status: 'refunded', graceUntil: null, autoRenew: false },
         event: ev(tx, 'refunded', storeType, tx.revocationDate ?? at, transactionEventKey(tx, 'refunded'), true),
       }
+    case 'REFUND_REVERSED':
+      // Apple took the refund back: the money is the developer's again and the
+      // subscription is live as its transaction and renewal info say. The
+      // `recovered` event is what lets the store revive a refunded row.
+      return {
+        sub: { ...sub, ...liveStatus(tx, renewal, at) },
+        event: ev(tx, 'recovered', storeType, at, payloadHash, true),
+      }
     default:
       // OFFER_REDEEMED, DID_CHANGE_RENEWAL_PREF, PRICE_INCREASE, RENEWAL_EXTENDED,
-      // REFUND_DECLINED, REFUND_REVERSED, CONSUMPTION_REQUEST, TEST, ...: no
+      // REFUND_DECLINED, CONSUMPTION_REQUEST, TEST, ...: no
       // RevTile event type describes them; the next mapped notification or the
-      // daily reconcile carries whatever they changed.
+      // reconcile carries whatever they changed.
       return null
   }
 }

@@ -4,6 +4,7 @@ import type { Env } from '../env'
 import type { AppOptions } from '../options'
 import { recordChange } from '../record'
 import { d1Store } from '../store'
+import { isoUtc } from '../types'
 import { checkoutClientReference, retrieveSubscription, stripeClient } from './client'
 import { invoiceSubscriptionId, stripeChange, type StripeChangeHints } from './map'
 
@@ -11,8 +12,9 @@ export type StripeOutcome = 'recorded' | 'duplicate' | 'ignored'
 
 /** POST /stripe/webhook. 404 until both Stripe secrets are set; 401 with
  *  nothing written when the signature does not verify; 200 for every verified
- *  event, a resent one and one RevTile does not record included; 500 when a
- *  Stripe read or the write fails, so Stripe retries. */
+ *  event, a resent one and one RevTile does not record included (each marks
+ *  the Stripe pipe seen), and one naming an object Stripe no longer has; 500
+ *  when a Stripe read fails otherwise or the write fails, so Stripe retries. */
 export function stripeRoutes(opts: AppOptions): Hono<{ Bindings: Env }> {
   const app = new Hono<{ Bindings: Env }>()
 
@@ -38,15 +40,28 @@ export function stripeRoutes(opts: AppOptions): Hono<{ Bindings: Env }> {
     }
 
     try {
+      await d1Store(c.env.DB).markPipeSeen('stripe', event.type, isoUtc((opts.now ?? Date.now)()))
       const outcome = await handleStripeEvent(c.env, c.executionCtx, event, opts.fetcher)
       return c.json({ received: true, outcome })
     } catch (err) {
+      if (isMissingAtStripe(err)) {
+        // What the event names is gone at Stripe and will stay gone: a retry
+        // can only fail the same way, so Stripe is told to stop.
+        console.warn(`revtile: Stripe ${event.type} ${event.id} names an object Stripe no longer has; ignored`, err.message)
+        return c.json({ received: true, outcome: 'ignored' satisfies StripeOutcome })
+      }
       console.error(`revtile: Stripe ${event.type} ${event.id} failed`, err)
       return c.json({ error: 'processing failed' }, 500)
     }
   })
 
   return app
+}
+
+/** A Stripe read refused for good: the object does not exist (404,
+ *  `resource_missing`). 5xx and network failures are not, and get retried. */
+function isMissingAtStripe(err: unknown): err is Stripe.errors.StripeError {
+  return err instanceof Stripe.errors.StripeError && (err.statusCode === 404 || err.code === 'resource_missing')
 }
 
 /** Routes one verified event to its change. Events that do not carry the
@@ -136,7 +151,7 @@ export async function handleStripeEvent(
       const subscriptionId = invoiceSubscriptionId(invoice)
       if (!subscriptionId) return 'ignored'
       const subscription = await retrieveSubscription(env, subscriptionId, fetcher)
-      return record(subscription, await userHint(subscription))
+      return record(subscription, { ...(await userHint(subscription)), refundedInvoiceId: invoice.id })
     }
 
     default:

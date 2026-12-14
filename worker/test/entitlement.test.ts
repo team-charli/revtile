@@ -1,12 +1,15 @@
-import { SELF, env } from 'cloudflare:test'
+import { SELF, createExecutionContext, env, waitOnExecutionContext } from 'cloudflare:test'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { entitlementFor, isPaying } from '../src/entitlement'
+import { createApp } from '../src/index'
 import { d1Store } from '../src/store'
 import type { Subscription } from '../src/types'
 
 const NOW = Date.parse('2026-12-14T00:00:00Z')
 const FUTURE = '2026-12-20T00:00:00Z'
 const PAST = '2026-12-10T00:00:00Z'
+const HOUR = 3_600_000
+const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z')
 
 function s(over: Partial<Subscription> = {}): Subscription {
   return {
@@ -39,6 +42,24 @@ describe('isPaying', () => {
   })
 })
 
+describe('isPaying: renewal lag', () => {
+  it('keeps an auto-renewing row paying for the lag past its period end, and not after', () => {
+    expect(isPaying(s({ periodEnd: iso(NOW - 2 * HOUR) }), NOW)).toBe(true)
+    expect(isPaying(s({ periodEnd: iso(NOW - 25 * HOUR) }), NOW)).toBe(false)
+  })
+  it('gives a row that will not renew no lag', () => {
+    expect(isPaying(s({ autoRenew: false, periodEnd: iso(NOW - HOUR) }), NOW)).toBe(false)
+  })
+  it('counts the lag from the end of grace when grace runs later', () => {
+    expect(isPaying(s({ status: 'grace', periodEnd: iso(NOW - 48 * HOUR), graceUntil: iso(NOW - 2 * HOUR) }), NOW)).toBe(true)
+    expect(isPaying(s({ status: 'grace', periodEnd: iso(NOW - 48 * HOUR), graceUntil: iso(NOW - 25 * HOUR) }), NOW)).toBe(false)
+  })
+  it('takes no lag when it is zero, and never revives a status that is not live', () => {
+    expect(isPaying(s({ periodEnd: iso(NOW - 2 * HOUR) }), NOW, 0)).toBe(false)
+    expect(isPaying(s({ status: 'past_due', periodEnd: iso(NOW - 2 * HOUR) }), NOW)).toBe(false)
+  })
+})
+
 describe('entitlementFor', () => {
   it('reports the paying row with the latest end', () => {
     const e = entitlementFor([s({ store: 'apple', periodEnd: FUTURE }), s({ store: 'stripe', periodEnd: '2027-01-01T00:00:00Z' }), s({ status: 'expired', periodEnd: '2030-01-01T00:00:00Z' })], NOW)
@@ -67,5 +88,39 @@ describe('GET /entitlement/:user_id', () => {
     const res = await SELF.fetch('https://revtile.test/entitlement/user-e', { headers: { Authorization: 'Bearer test-entitlement-token' } })
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ paying: true, store: 'stripe', productId: 'pro', until: '2099-01-01T00:00:00Z' })
+  })
+})
+
+describe('GET /entitlement/:user_id: RENEWAL_LAG_HOURS', () => {
+  async function paying(lag: string | undefined): Promise<boolean> {
+    const ctx = createExecutionContext()
+    const res = await createApp({ now: () => NOW }).request(
+      'https://revtile.test/entitlement/user-lag',
+      { headers: { Authorization: 'Bearer test-entitlement-token' } },
+      { ...env, RENEWAL_LAG_HOURS: lag },
+      ctx,
+    )
+    await waitOnExecutionContext(ctx)
+    const body: { paying: boolean } = await res.json()
+    return body.paying
+  }
+
+  beforeEach(async () => {
+    await env.DB.exec('DELETE FROM events; DELETE FROM subscriptions;')
+    await d1Store(env.DB).applyChange(
+      { store: 'stripe', storeRef: 'sub_L', userId: 'user-lag', productId: 'pro', status: 'active', periodStart: null, periodEnd: iso(NOW - 2 * HOUR), graceUntil: null, autoRenew: true, priceMicros: 1, currency: 'USD', environment: 'production' },
+      { store: 'stripe', storeRef: 'sub_L', type: 'started', storeType: 't', occurredAt: '2026-11-14T00:00:00Z', priceMicros: 1, currency: 'USD', payloadHash: 'lag1' },
+    )
+  })
+
+  it('applies the 24 hour default when unset', async () => {
+    expect(await paying(undefined)).toBe(true)
+  })
+  it('takes no lag when set to 0', async () => {
+    expect(await paying('0')).toBe(false)
+  })
+  it('reads a custom lag in hours', async () => {
+    expect(await paying('1')).toBe(false)
+    expect(await paying('3')).toBe(true)
   })
 })

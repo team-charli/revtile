@@ -119,7 +119,7 @@ export function subscriptionInput(sub: Stripe.Subscription, livemode: boolean, u
 /** Which ledger event a `customer.subscription.updated` is, from what changed.
  *  A status change wins over a cancel flip; an update that is neither (a new
  *  period, metadata, a plan change) is not a lifecycle event and returns null:
- *  `invoice.paid` carries the renewal and the daily reconcile the rest. */
+ *  `invoice.paid` carries the renewal and the reconcile the rest. */
 function updatedType(sub: Stripe.Subscription, previous: Partial<Stripe.Subscription> | undefined): EventType | null {
   if (!previous) return null
   const was = previous.status
@@ -146,6 +146,19 @@ function isTrialEndInvoice(invoice: Stripe.Invoice, sub: Stripe.Subscription): b
 export interface StripeChangeHints {
   /** A user id found outside the event (a Checkout Session's client_reference_id). */
   userId?: string | null
+  /** For `charge.refunded`: the id of the invoice the refunded charge paid. */
+  refundedInvoiceId?: string | null
+}
+
+/** Whether a full refund ends the subscription's access: the refunded charge
+ *  paid the period now running (the subscription's latest invoice), or the
+ *  subscription has ended anyway. A refund of an older period's charge is money
+ *  back on a subscription whose current period is paid. */
+function refundEndsAccess(subscription: Stripe.Subscription, refundedInvoiceId: string | null | undefined): boolean {
+  if (subscription.status === 'canceled' || subscription.status === 'incomplete_expired') return true
+  const latest = subscription.latest_invoice
+  const latestId = typeof latest === 'string' ? latest : (latest?.id ?? null)
+  return Boolean(refundedInvoiceId) && refundedInvoiceId === latestId
 }
 
 /** One verified Stripe event as a RevTile change, or null when the event
@@ -204,9 +217,10 @@ export function stripeChange(
       const currency = charge.currency.toUpperCase()
       const before = event.data.previous_attributes?.amount_refunded
       const refunded = typeof before === 'number' ? charge.amount_refunded - before : charge.amount_refunded
-      // Only a full refund ends the subscription's access; a partial one is
-      // money back on a subscription that keeps running.
-      if (charge.refunded) {
+      // Only a full refund of the charge that paid the running period ends the
+      // subscription's access; a partial one, or one of an older period's
+      // charge, is money back on a subscription that keeps running.
+      if (charge.refunded && refundEndsAccess(subscription, hints.refundedInvoiceId)) {
         sub.status = 'refunded'
         sub.autoRenew = false
       }

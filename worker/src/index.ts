@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { appleRoutes } from './apple/routes'
-import { entitlementFor, tokensMatch } from './entitlement'
+import { entitlementFor, renewalLagHours, tokensMatch } from './entitlement'
 import type { Env } from './env'
 import { googleRoutes } from './google/routes'
 import type { AppOptions } from './options'
@@ -19,7 +19,7 @@ export function createApp(opts: AppOptions = {}): Hono<{ Bindings: Env }> {
     const token = header.startsWith('Bearer ') ? header.slice(7) : ''
     if (!tokensMatch(token, c.env.ENTITLEMENT_TOKEN ?? '')) return c.json({ error: 'unauthorized' }, 401)
     const subs = await d1Store(c.env.DB).forUser(c.req.param('user_id'))
-    return c.json(entitlementFor(subs, now()))
+    return c.json(entitlementFor(subs, now(), renewalLagHours(c.env.RENEWAL_LAG_HOURS)))
   })
 
   app.route('/apple', appleRoutes(opts))

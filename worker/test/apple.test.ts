@@ -196,6 +196,29 @@ describe('POST /apple/notifications', () => {
     expect(await eventTypes()).toEqual(['started', 'refunded'])
   })
 
+  it('keeps a refunded subscription refunded when a late renewal-status notification for the same period arrives', async () => {
+    await notify(await notification('SUBSCRIBED', 'INITIAL_BUY'))
+    await notify(await notification('REFUND', undefined, { tx: tx({ revocationDate: NOW, revocationReason: 0 }), renewal: renewal({ autoRenewStatus: 0 }) }))
+    const late = await notify(await notification('DID_CHANGE_RENEWAL_STATUS', 'AUTO_RENEW_ENABLED', { signedDate: NOW + 60_000 }))
+    expect(late.status).toBe(200)
+    const s = await row()
+    expect(s).toMatchObject({ status: 'refunded', autoRenew: false, graceUntil: null })
+    expect(s && isPaying(s, NOW)).toBe(false)
+    expect(await eventTypes()).toEqual(['started', 'refunded', 'uncanceled'])
+  })
+
+  it('brings a refunded subscription back to paying when Apple reverses the refund', async () => {
+    await notify(await notification('SUBSCRIBED', 'INITIAL_BUY'))
+    await notify(await notification('REFUND', undefined, { tx: tx({ revocationDate: NOW, revocationReason: 0 }) }))
+    expect((await row())?.status).toBe('refunded')
+    const res = await notify(await notification('REFUND_REVERSED', undefined, { signedDate: NOW + 60_000 }))
+    expect(res.status).toBe(200)
+    const s = await row()
+    expect(s).toMatchObject({ status: 'active', autoRenew: true, periodEnd: '2027-12-13T00:00:00Z' })
+    expect(s && isPaying(s, NOW)).toBe(true)
+    expect(await eventTypes()).toEqual(['started', 'refunded', 'recovered'])
+  })
+
   it('marks an expiry expired', async () => {
     await notify(await notification('SUBSCRIBED', 'INITIAL_BUY'))
     await notify(await notification('EXPIRED', 'VOLUNTARY'))
@@ -256,6 +279,38 @@ describe('POST /apple/notifications', () => {
     expect((await notify(await notification('DID_CHANGE_RENEWAL_PREF', 'DOWNGRADE'))).status).toBe(200)
     expect(await count('subscriptions')).toBe(0)
     expect(await count('events')).toBe(0)
+  })
+
+  it('marks the Apple pipe seen on a TEST notification and writes no event', async () => {
+    await env.DB.exec('DELETE FROM pipe_seen;')
+    const test = await sign({ notificationType: 'TEST', notificationUUID: crypto.randomUUID(), signedDate: NOW, data: { bundleId: BUNDLE, environment: 'Sandbox' } })
+    expect((await notify(test)).status).toBe(200)
+    expect(await env.DB.prepare('SELECT store, last_seen_at, last_kind FROM pipe_seen').all()).toMatchObject({ results: [{ store: 'apple', last_seen_at: '2026-12-14T00:00:00Z', last_kind: 'TEST' }] })
+    expect(await count('events')).toBe(0)
+    expect(await count('subscriptions')).toBe(0)
+  })
+
+  it('does not mark the pipe seen for a notification that fails verification', async () => {
+    await env.DB.exec('DELETE FROM pipe_seen;')
+    const stranger = await keyPair()
+    const forged = await sign({ notificationType: 'TEST', notificationUUID: 'f', signedDate: NOW, data: { bundleId: BUNDLE } }, { key: stranger.privateKey })
+    expect((await notify(forged)).status).toBe(401)
+    expect((await notify(await notification('SUBSCRIBED', 'INITIAL_BUY', { bundleId: 'com.other.app' }))).status).toBe(401)
+    expect(await env.DB.prepare('SELECT count(*) AS n FROM pipe_seen').first<{ n: number }>()).toEqual({ n: 0 })
+  })
+
+  it('answers a verified notification with no data (a SUMMARY) 200, writing only pipe_seen', async () => {
+    await env.DB.exec('DELETE FROM pipe_seen;')
+    const summary = await sign({
+      notificationType: 'RENEWAL_EXTENSION', subtype: 'SUMMARY', notificationUUID: crypto.randomUUID(), version: '2.0', signedDate: NOW,
+      summary: { requestIdentifier: 'r1', environment: 'Production', appAppleId: 1234567890, bundleId: BUNDLE, productId: 'pro_annual', succeededCount: 1, failedCount: 0 },
+    })
+    const res = await notify(summary)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ received: true })
+    expect(await env.DB.prepare('SELECT store, last_kind FROM pipe_seen').all()).toMatchObject({ results: [{ store: 'apple', last_kind: 'RENEWAL_EXTENSION/SUMMARY' }] })
+    expect(await count('events')).toBe(0)
+    expect(await count('subscriptions')).toBe(0)
   })
 
   it('refuses a payload signed by a key outside the chain, with nothing written', async () => {

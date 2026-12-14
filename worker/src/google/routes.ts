@@ -1,5 +1,5 @@
 import { Hono, type Context } from 'hono'
-import { isPaying } from '../entitlement'
+import { isPaying, renewalLagHours } from '../entitlement'
 import type { Env } from '../env'
 import type { AppOptions } from '../options'
 import { recordChange } from '../record'
@@ -24,6 +24,15 @@ function decodeNotification(data: string): DeveloperNotification | null {
   }
 }
 
+/** The RTDN's own name for what it carries, for the pipe heartbeat. */
+function notificationKind(n: DeveloperNotification): string {
+  if (n.testNotification) return 'testNotification'
+  if (n.subscriptionNotification) return `subscriptionNotification/${n.subscriptionNotification.notificationType}`
+  if (n.voidedPurchaseNotification) return 'voidedPurchaseNotification'
+  if (n.oneTimeProductNotification) return 'oneTimeProductNotification'
+  return 'unknown'
+}
+
 function isoOrNull(input: number | string | undefined): string | null {
   if (input === undefined) return null
   const ms = typeof input === 'number' ? input : /^\d+$/.test(input) ? Number(input) : Date.parse(input)
@@ -43,15 +52,27 @@ export function googleRoutes(opts: AppOptions): Hono<{ Bindings: Env }> {
     await next()
   })
 
-  /** Play's answer for a token, or the response to send when there is none. */
-  async function readPlay(c: C, token: string, permanent: 200 | 400): Promise<SubscriptionPurchaseV2 | Response> {
+  /** Play's answer for a token, or the response to send when there is none.
+   *  To the app (`verify`), a token Play refuses is a 400. To Pub/Sub
+   *  (`rtdn`), a 410 or a 400/404 for a token already on record is Play's final
+   *  word and answers 200; a 400/404 for a token RevTile has no row for answers
+   *  502, because right after a purchase Play can briefly not know its own
+   *  token, and Pub/Sub redelivers. */
+  async function readPlay(c: C, token: string, caller: 'rtdn' | 'verify'): Promise<SubscriptionPurchaseV2 | Response> {
     try {
       return await getSubscriptionV2(c.env, token, fetcher)
     } catch (err) {
-      // 400/404/410: Play does not know the token and never will.
       if (err instanceof PlayApiError && [400, 404, 410].includes(err.status)) {
+        if (caller === 'verify') {
+          console.warn(`revtile: Play does not know purchase ${short(token)} (${err.status})`)
+          return c.json({ error: 'purchase not found' }, 400)
+        }
+        if (err.status !== 410 && !(await d1Store(c.env.DB).bySubscriptionRef('google_play', token))) {
+          console.warn(`revtile: Play does not know new purchase ${short(token)} yet (${err.status}); Pub/Sub will redeliver`)
+          return c.json({ error: 'purchase not found yet' }, 502)
+        }
         console.warn(`revtile: Play does not know purchase ${short(token)} (${err.status})`)
-        return c.json({ error: 'purchase not found' }, permanent)
+        return c.json({ error: 'purchase not found' }, 200)
       }
       console.error(`revtile: reading Play purchase ${short(token)} failed`, err)
       return c.json({ error: 'Play API unavailable' }, 502)
@@ -107,6 +128,7 @@ export function googleRoutes(opts: AppOptions): Hono<{ Bindings: Env }> {
       console.log(`revtile: ignored a Play notification for another package (${String(n.packageName)})`)
       return c.json({ received: true, ignored: 'package' })
     }
+    await d1Store(c.env.DB).markPipeSeen('google_play', notificationKind(n), isoUtc(now()))
     if (n.testNotification) {
       console.log('revtile: Play test notification received')
       return c.json({ received: true, test: true })
@@ -125,7 +147,7 @@ export function googleRoutes(opts: AppOptions): Hono<{ Bindings: Env }> {
       return c.json({ received: true, ignored: 'not a subscription' })
     }
 
-    const play = await readPlay(c, token, 200)
+    const play = await readPlay(c, token, 'rtdn')
     if (play instanceof Response) return play
     const occurredAt = isoOrNull(n.eventTimeMillis) ?? isoOrNull(push.message?.publishTime) ?? isoUtc(now())
 
@@ -146,7 +168,7 @@ export function googleRoutes(opts: AppOptions): Hono<{ Bindings: Env }> {
     if (!token) return c.json({ error: 'purchaseToken is required' }, 400)
     const claimedUser = typeof body.userId === 'string' && body.userId ? body.userId : null
 
-    const play = await readPlay(c, token, 400)
+    const play = await readPlay(c, token, 'verify')
     if (play instanceof Response) return play
 
     let subscription = await d1Store(c.env.DB).bySubscriptionRef('google_play', token)
@@ -165,7 +187,7 @@ export function googleRoutes(opts: AppOptions): Hono<{ Bindings: Env }> {
     if (subscription.userId === null && claimedUser) subscription = (await d1Store(c.env.DB).attachUser('google_play', token, claimedUser)) ?? subscription
     const acknowledged = await ensureAcknowledged(c.env, play, token, fetcher)
     return c.json({
-      paying: isPaying(subscription, now()),
+      paying: isPaying(subscription, now(), renewalLagHours(c.env.RENEWAL_LAG_HOURS)),
       status: subscription.status,
       productId: subscription.productId,
       periodEnd: subscription.periodEnd,

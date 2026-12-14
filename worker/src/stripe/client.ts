@@ -38,7 +38,7 @@ function trimSlash(url: string): string {
 
 /** Whether Stripe still sends this Worker its webhooks: an enabled endpoint
  *  whose URL is `<workerUrl>/stripe/webhook`. `disabled` also when Stripe is
- *  not configured on this Worker. For the daily reconcile. */
+ *  not configured on this Worker. For the reconcile. */
 export async function webhookEndpointStatus(env: Env, workerUrl: string, fetcher?: typeof fetch): Promise<PipeStatus> {
   if (!env.STRIPE_SECRET_KEY || !env.STRIPE_WEBHOOK_SECRET) return 'disabled'
   const base = trimSlash(workerUrl)

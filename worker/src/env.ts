@@ -3,8 +3,10 @@
 export interface Env {
   DB: D1Database
   ENTITLEMENT_TOKEN: string
-  /** This Worker's public URL, for the daily check that Stripe still points here. */
+  /** This Worker's public URL, for the reconcile's check that Stripe still points here. */
   REVTILE_URL?: string
+  /** Hours an auto-renewing row stays paying past its period end while the renewal is on its way (default 24; "0" turns it off). */
+  RENEWAL_LAG_HOURS?: string
   POSTHOG_HOST?: string
   POSTHOG_PROJECT_API_KEY?: string
   APPLE_BUNDLE_ID?: string
