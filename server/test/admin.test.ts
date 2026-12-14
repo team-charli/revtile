@@ -54,7 +54,7 @@ describe('the admin API on the Bun server', () => {
 
     const res = await fetch(`${s.url}/admin/status`, { headers: { Authorization: `Bearer ${ADMIN}` } })
     expect(res.status).toBe(200)
-    expect(await res.json()).toMatchObject({ version: '1.2.0', mode: 'triceratops', paying: 1, paying_stripe: 1, new_5h: 1 })
+    expect(await res.json()).toMatchObject({ version: '1.3.0', mode: 'triceratops', paying: 1, paying_stripe: 1, new_5h: 1 })
 
     expect((await fetch(`${s.url}/admin/status`, { headers: { Authorization: 'Bearer wrong' } })).status).toBe(401)
   })

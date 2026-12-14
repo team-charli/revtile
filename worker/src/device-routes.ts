@@ -1,0 +1,91 @@
+/**
+ * What the phone app reads, at /device/*, with the device token it got when it
+ * was paired (Authorization: Bearer <token>). Read-only, except the device's own
+ * row: its push registration, a test notification, and unpairing itself. Every
+ * call stamps last_seen_at. An unknown or revoked token answers 401, and the app
+ * then goes back to its pair screen.
+ */
+import { type Context, Hono } from 'hono'
+import { BadRequest, EVENT_SELECT, eventOf, errorText, jsonBody, limitOf, liveAnswer, sharedDatasets, userAnswer, type EventRow } from './admin'
+import { bookedFor } from './booked'
+import { type DeviceRow, deleteDevice, deviceForToken, isEventType, setPush } from './devices'
+import type { Env } from './env'
+import type { AppOptions } from './options'
+import { sendTest } from './push'
+import type { Environment } from './types'
+
+type DeviceEnv = { Bindings: Env; Variables: { device: DeviceRow } }
+
+function bearer(c: Context): string {
+  const header = c.req.header('Authorization') ?? ''
+  return header.startsWith('Bearer ') ? header.slice(7) : ''
+}
+
+export function deviceRoutes(opts: AppOptions = {}): Hono<DeviceEnv> {
+  const app = new Hono<DeviceEnv>()
+  const now = opts.now ?? Date.now
+  const datasets = opts.datasetSql ?? sharedDatasets()
+
+  app.use('*', async (c, next) => {
+    const device = await deviceForToken(c.env.DB, bearer(c), now())
+    if (!device) return c.json({ error: 'unauthorized' }, 401)
+    c.set('device', device)
+    await next()
+  })
+
+  app.onError((err, c) => {
+    if (err instanceof BadRequest) return c.json({ error: err.message }, 400)
+    console.error('revtile: device route failed', err)
+    return c.json({ error: errorText(err) }, 500)
+  })
+
+  app.get('/status', async (c) => {
+    const raw = c.req.query('environment') ?? 'production'
+    if (raw !== 'production' && raw !== 'sandbox') throw new BadRequest('environment must be production or sandbox')
+    const environment: Environment = raw
+    if (environment === 'sandbox' && !c.get('device').includeSandbox) return c.json({ error: 'this device has not asked for sandbox' }, 403)
+    const answer = await liveAnswer(c.env, datasets.live, environment)
+    if (!answer.ok) return c.json({ error: answer.message }, 500)
+    return c.json({ ...answer.body, environment, booked: await bookedFor(c.env.DB, environment, now()) })
+  })
+
+  /** The feed scrolls back in time: newest first. `before` is the opaque cursor the last page
+   *  returned (its oldest event's received_at and id: received_at has one-second resolution). */
+  app.get('/events', async (c) => {
+    const limit = limitOf(c.req.query('limit'))
+    const before = c.req.query('before')
+    let cursor: { at: string; id: string } | null = null
+    if (before) {
+      const cut = before.lastIndexOf('|')
+      if (cut < 1) throw new BadRequest('before must be a cursor this route returned')
+      cursor = { at: before.slice(0, cut), id: before.slice(cut + 1) }
+    }
+    const where = cursor ? 'WHERE (e.received_at < ? OR (e.received_at = ? AND e.id < ?))' : ''
+    const stmt = c.env.DB.prepare(`${EVENT_SELECT} ${where} ORDER BY e.received_at DESC, e.id DESC LIMIT ?`)
+    const { results } = await (cursor ? stmt.bind(cursor.at, cursor.at, cursor.id, limit + 1) : stmt.bind(limit + 1)).all<EventRow>()
+    const page = results.slice(0, limit)
+    const last = page.at(-1)
+    return c.json({ items: page.map(eventOf), nextBefore: results.length > limit && last ? `${last.received_at}|${last.id}` : null })
+  })
+
+  app.get('/users/:userId', async (c) => c.json(await userAnswer(c.env, c.req.param('userId'), now())))
+
+  app.put('/push', async (c) => {
+    const body = await jsonBody(c)
+    const pushToken = body.pushToken === null ? null : typeof body.pushToken === 'string' && body.pushToken.trim() ? body.pushToken.trim() : undefined
+    if (pushToken === undefined) throw new BadRequest('pushToken must be a string or null')
+    if (!Array.isArray(body.notifyTypes) || !body.notifyTypes.every(isEventType)) throw new BadRequest('notifyTypes must be a list of event types')
+    if (typeof body.includeSandbox !== 'boolean') throw new BadRequest('includeSandbox must be true or false')
+    await setPush(c.env.DB, c.get('device').id, { pushToken, notifyTypes: body.notifyTypes, includeSandbox: body.includeSandbox })
+    return c.body(null, 204)
+  })
+
+  app.post('/test', async (c) => c.json(await sendTest(c.env, c.get('device'), opts.fetcher)))
+
+  app.delete('/', async (c) => {
+    await deleteDevice(c.env.DB, c.get('device').id)
+    return c.body(null, 204)
+  })
+
+  return app
+}

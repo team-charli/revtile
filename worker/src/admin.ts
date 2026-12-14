@@ -29,6 +29,9 @@ import type { Env } from './env'
 import type { AppOptions } from './options'
 import { readOnlyProblem } from './read-only'
 import { isStoreId, listProducts, setProductName, syncProducts } from './products'
+import { createDevice, deleteDevice, getDevice, listDevices } from './devices'
+import { pairUrlFor, serverUrl } from './pairing'
+import { sendTest } from './push'
 import { recordChange } from './record'
 import { d1Store } from './store'
 import { checkoutClientReference, stripeClient } from './stripe/client'
@@ -36,7 +39,7 @@ import { subscriptionInput, userIdOf } from './stripe/map'
 import { STORE_IDS, isoUtc, type Environment, type EventType, type StoreId, type SubStatus, type Subscription } from './types'
 
 /** The RevTile release this admin API belongs to. */
-export const REVTILE_VERSION = '1.2.0'
+export const REVTILE_VERSION = '1.3.0'
 
 const MAX_LIMIT = 500
 const DEFAULT_LIMIT = 100
@@ -83,7 +86,7 @@ interface SubRow {
   updated_at: string
 }
 
-interface EventRow {
+export interface EventRow {
   id: string
   subscription_id: string
   store: StoreId
@@ -119,7 +122,7 @@ function subscriptionOf(r: SubRow): Subscription {
   }
 }
 
-function eventOf(r: EventRow): AdminEvent {
+export function eventOf(r: EventRow): AdminEvent {
   return {
     id: r.id,
     subscriptionId: r.subscription_id,
@@ -137,7 +140,7 @@ function eventOf(r: EventRow): AdminEvent {
   }
 }
 
-const EVENT_SELECT = `SELECT e.id AS id, e.subscription_id AS subscription_id, e.store AS store, s.store_ref AS store_ref,
+export const EVENT_SELECT = `SELECT e.id AS id, e.subscription_id AS subscription_id, e.store AS store, s.store_ref AS store_ref,
   s.user_id AS user_id, s.product_id AS product_id, s.environment AS environment, e.type AS type, e.store_type AS store_type,
   e.occurred_at AS occurred_at, e.received_at AS received_at, e.price_micros AS price_micros, e.currency AS currency
   FROM events e JOIN subscriptions s ON s.id = e.subscription_id`
@@ -147,7 +150,7 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 }
 
 /** The D1 datasets' SQL by id, from worker/src/datasets-sql.json. */
-function sharedDatasets(): Record<string, string> {
+export function sharedDatasets(): Record<string, string> {
   const raw: unknown = sharedSql
   const out: Record<string, string> = {}
   if (isRecord(raw) && isRecord(raw.datasets)) {
@@ -156,10 +159,10 @@ function sharedDatasets(): Record<string, string> {
   return out
 }
 
-class BadRequest extends Error {}
+export class BadRequest extends Error {}
 
 /** `limit` from the query: DEFAULT_LIMIT when absent, a whole number 1..MAX_LIMIT otherwise. */
-function limitOf(raw: string | undefined): number {
+export function limitOf(raw: string | undefined): number {
   if (raw === undefined || raw === '') return DEFAULT_LIMIT
   if (!/^\d+$/.test(raw)) throw new BadRequest('limit must be a whole number from 1 to 500')
   const n = Number(raw)
@@ -199,7 +202,7 @@ function decodeCursor(cursor: string): { updatedAt: string; id: string } {
 }
 
 /** An instant from an ISO-8601 string or epoch milliseconds, else null. */
-function instantOf(v: unknown): number | null {
+export function instantOf(v: unknown): number | null {
   if (typeof v === 'number' && Number.isFinite(v)) return v
   if (typeof v === 'string' && v.trim() !== '') {
     const ms = /^\d+$/.test(v.trim()) ? Number(v) : Date.parse(v)
@@ -208,7 +211,7 @@ function instantOf(v: unknown): number | null {
   return null
 }
 
-async function jsonBody(c: AdminContext): Promise<Record<string, unknown>> {
+export async function jsonBody(c: Context): Promise<Record<string, unknown>> {
   const text = await c.req.text()
   if (text.trim() === '') return {}
   let body: unknown
@@ -221,7 +224,7 @@ async function jsonBody(c: AdminContext): Promise<Record<string, unknown>> {
   return body
 }
 
-function errorText(err: unknown): string {
+export function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
 }
 
@@ -234,6 +237,29 @@ async function runDataset(db: D1Database, sql: string): Promise<{ status: 'ok'; 
     return { status: 'ok', columns: results[0] ? Object.keys(results[0]) : [], rows: results }
   } catch (err) {
     return { status: 'error', message: errorText(err) }
+  }
+}
+
+/** The dashboard's live row for one environment (the live SQL counts production; sandbox swaps that one filter), plus version and mode. */
+export async function liveAnswer(env: Env, sql: string | undefined, environment: Environment): Promise<{ ok: true; body: Record<string, Cell> } | { ok: false; message: string }> {
+  if (!sql) return { ok: false, message: 'the live dataset is missing' }
+  const text = environment === 'production' ? sql : sql.replace("environment = 'production'", `environment = '${environment === 'sandbox' ? 'sandbox' : 'production'}'`)
+  const answer = await runDataset(env.DB, text)
+  if (answer.status !== 'ok') return { ok: false, message: answer.message }
+  const mode = env.REVTILE_MODE === 'triceratops' ? 'triceratops' : 'raptor'
+  return { ok: true, body: { ...answer.rows[0], version: REVTILE_VERSION, mode } }
+}
+
+/** One user's entitlement, rows and events (newest first): GET /admin/users/:id and /device/users/:id. */
+export async function userAnswer(env: Env, userId: string, now: number) {
+  const subscriptions = await d1Store(env.DB).forUser(userId)
+  const { results } = await env.DB.prepare(`${EVENT_SELECT} WHERE s.user_id = ? ORDER BY e.occurred_at DESC, e.received_at DESC, e.id DESC`)
+    .bind(userId)
+    .all<EventRow>()
+  return {
+    entitlement: entitlementFor(subscriptions, now, renewalLagHours(env.RENEWAL_LAG_HOURS)),
+    subscriptions,
+    events: results.map(eventOf),
   }
 }
 
@@ -258,25 +284,34 @@ export function adminRoutes(opts: AppOptions = {}): Hono<AdminEnv> {
   })
 
   app.get('/status', async (c) => {
-    const sql = datasets.live
-    if (!sql) return c.json({ error: 'the live dataset is missing' }, 500)
-    const answer = await runDataset(c.env.DB, sql)
-    if (answer.status !== 'ok') return c.json({ error: answer.message }, 500)
-    const mode = c.env.REVTILE_MODE === 'triceratops' ? 'triceratops' : 'raptor'
-    return c.json({ ...answer.rows[0], version: REVTILE_VERSION, mode })
+    const answer = await liveAnswer(c.env, datasets.live, 'production')
+    if (!answer.ok) return c.json({ error: answer.message }, 500)
+    return c.json(answer.body)
   })
 
-  app.get('/users/:userId', async (c) => {
-    const userId = c.req.param('userId')
-    const subscriptions = await d1Store(c.env.DB).forUser(userId)
-    const { results } = await c.env.DB.prepare(`${EVENT_SELECT} WHERE s.user_id = ? ORDER BY e.occurred_at DESC, e.received_at DESC, e.id DESC`)
-      .bind(userId)
-      .all<EventRow>()
-    return c.json({
-      entitlement: entitlementFor(subscriptions, now(), renewalLagHours(c.env.RENEWAL_LAG_HOURS)),
-      subscriptions,
-      events: results.map(eventOf),
-    })
+  app.get('/users/:userId', async (c) => c.json(await userAnswer(c.env, c.req.param('userId'), now())))
+
+  app.post('/devices', async (c) => {
+    const body = await jsonBody(c)
+    const name = typeof body.name === 'string' ? body.name.trim() : ''
+    if (!name) throw new BadRequest('name must be a non-empty string')
+    const { id, token } = await createDevice(c.env.DB, { name }, now())
+    return c.json({ id, token, pairUrl: pairUrlFor(serverUrl(c.env, c.req.url), token) }, 201)
+  })
+
+  app.get('/devices', async (c) => c.json({
+    items: (await listDevices(c.env.DB)).map((d) => ({
+      id: d.id, name: d.name, hasPush: d.pushToken !== null, notifyTypes: d.notifyTypes, includeSandbox: d.includeSandbox,
+      demo: d.demo, createdAt: d.createdAt, lastSeenAt: d.lastSeenAt, lastPushAt: d.lastPushAt, lastPushError: d.lastPushError,
+    })),
+  }))
+
+  app.delete('/devices/:id', async (c) => (await deleteDevice(c.env.DB, c.req.param('id'))) ? c.body(null, 204) : c.json({ error: 'no such device' }, 404))
+
+  app.post('/devices/:id/test', async (c) => {
+    const d = await getDevice(c.env.DB, c.req.param('id'))
+    if (!d) return c.json({ error: 'no such device' }, 404)
+    return c.json(await sendTest(c.env, d, opts.fetcher))
   })
 
   app.get('/subscriptions', async (c) => {

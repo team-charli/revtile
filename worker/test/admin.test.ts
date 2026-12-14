@@ -109,7 +109,7 @@ describe('GET /admin/status', () => {
     expect(res.status).toBe(200)
     const body = await json(res)
     expect(body).toMatchObject({
-      version: '1.2.0', mode: 'raptor',
+      version: '1.3.0', mode: 'raptor',
       new_5h: 1, new_5h_stripe: 1, new_5h_apple: 0, new_24h: 1, new_28d: 2,
       paying: 2, paying_stripe: 1, paying_apple: 1, paying_play: 0, unattributed: 1,
       trials_active: 1, trials_end_7d: 1, past_due: 0,
@@ -117,7 +117,7 @@ describe('GET /admin/status', () => {
     expect(typeof body.now_utc).toBe('string')
 
     const tri = await json(await call('/admin/status', { env: { ...adminEnv, REVTILE_MODE: 'triceratops' } }))
-    expect(tri).toMatchObject({ version: '1.2.0', mode: 'triceratops', paying: 2 })
+    expect(tri).toMatchObject({ version: '1.3.0', mode: 'triceratops', paying: 2 })
   })
 })
 

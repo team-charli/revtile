@@ -1,0 +1,184 @@
+import { createExecutionContext, env, waitOnExecutionContext } from 'cloudflare:test'
+import sharedSql from '../src/datasets-sql.json'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { createDevice, deviceForToken, listDevices, setPush } from '../src/devices'
+import type { Env } from '../src/env'
+import { createApp } from '../src/index'
+import type { AppOptions } from '../src/options'
+import { d1Store } from '../src/store'
+import { isoUtc, type EventInput, type SubscriptionInput } from '../src/types'
+
+const ADMIN = 'admin-test-token'
+const adminEnv: Env = { ...env, ADMIN_TOKEN: ADMIN, REVTILE_URL: 'https://rt.example.workers.dev' }
+const HOUR = 3_600_000
+type Json = Record<string, unknown>
+
+async function call(path: string, o: { method?: string; body?: unknown; token?: string | null; env?: Env; opts?: AppOptions } = {}): Promise<Response> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  if (o.token) headers.Authorization = `Bearer ${o.token}`
+  const init: RequestInit = { method: o.method ?? 'GET', headers }
+  if (o.body !== undefined) init.body = JSON.stringify(o.body)
+  const ctx = createExecutionContext()
+  const res = await createApp(o.opts ?? {}).request(`https://revtile.test${path}`, init, o.env ?? adminEnv, ctx)
+  await waitOnExecutionContext(ctx)
+  return res
+}
+const json = async (res: Response): Promise<Json> => (await res.json()) as Json
+
+function sub(over: Partial<SubscriptionInput> = {}): SubscriptionInput {
+  return {
+    store: 'stripe', storeRef: 'sub_A', userId: 'user-1', productId: 'price_pro', status: 'active',
+    periodStart: isoUtc(Date.now() - 2 * HOUR), periodEnd: isoUtc(Date.now() + 700 * HOUR), graceUntil: null, autoRenew: true,
+    priceMicros: 9_990_000, currency: 'USD', environment: 'production', ...over,
+  }
+}
+function ev(over: Partial<EventInput> = {}): EventInput {
+  return {
+    store: 'stripe', storeRef: 'sub_A', type: 'started', storeType: 't', occurredAt: isoUtc(Date.now() - HOUR),
+    priceMicros: 9_990_000, currency: 'USD', payloadHash: `h-${crypto.randomUUID()}`, ...over,
+  }
+}
+
+async function device(o: { includeSandbox?: boolean } = {}): Promise<{ id: string; token: string }> {
+  return createDevice(env.DB, { name: 'phone', includeSandbox: o.includeSandbox }, Date.now())
+}
+
+describe('device routes', () => {
+  beforeEach(async () => {
+    await env.DB.exec('DELETE FROM events; DELETE FROM subscriptions; DELETE FROM devices;')
+  })
+
+  it('answer 401 for no token, an unknown token, and a revoked token', async () => {
+    const d = await device()
+    await call(`/admin/devices/${d.id}`, { method: 'DELETE', token: ADMIN })
+    for (const token of [null, 'nope', d.token]) {
+      for (const path of ['/device/status', '/device/events', '/device/users/user-1']) {
+        const res = await call(path, { token })
+        expect(res.status, `${path} ${String(token)}`).toBe(401)
+      }
+    }
+  })
+
+  it('/device/status is production by default, with booked, version and mode', async () => {
+    const d = await device()
+    await d1Store(env.DB).applyChange(sub(), ev())
+    const body = await json(await call('/device/status', { token: d.token }))
+    expect(body.paying).toBe(1)
+    expect(body.booked).toEqual({ h24: [{ currency: 'USD', micros: 9_990_000 }], d30: [{ currency: 'USD', micros: 9_990_000 }] })
+    expect(body).toMatchObject({ version: '1.3.0', mode: 'raptor', environment: 'production' })
+  })
+
+  it('/device/status?environment=sandbox is 403 unless include_sandbox, and then counts sandbox rows only', async () => {
+    await d1Store(env.DB).applyChange(sub({ environment: 'sandbox', storeRef: 'sub_S' }), ev({ storeRef: 'sub_S' }))
+    const plain = await device()
+    expect((await call('/device/status?environment=sandbox', { token: plain.token })).status).toBe(403)
+    expect((await call('/device/status?environment=moon', { token: plain.token })).status).toBe(400)
+    const sandboxed = await device({ includeSandbox: true })
+    const prod = await json(await call('/device/status', { token: sandboxed.token }))
+    const sand = await json(await call('/device/status?environment=sandbox', { token: sandboxed.token }))
+    expect(prod.paying).toBe(0)
+    expect(sand.paying).toBe(1)
+    expect(sand.environment).toBe('sandbox')
+  })
+
+  it('the live SQL contains exactly one environment = production', () => {
+    const live = (sharedSql as { datasets: Record<string, string> }).datasets.live ?? ''
+    expect(live.split("environment = 'production'").length - 1).toBe(1)
+  })
+
+  it('/device/events pages newest first with before', async () => {
+    const d = await device()
+    const store = d1Store(env.DB)
+    for (let i = 0; i < 3; i++) await store.applyChange(sub({ storeRef: `sub_${i}` }), ev({ storeRef: `sub_${i}`, payloadHash: `p${i}` }))
+    const first = await json(await call('/device/events?limit=2', { token: d.token }))
+    const items = first.items as { storeRef: string; receivedAt: string }[]
+    expect(items).toHaveLength(2)
+    expect(items[0]!.receivedAt >= items[1]!.receivedAt).toBe(true)
+    expect(typeof first.nextBefore).toBe('string')
+    const second = await json(await call(`/device/events?limit=2&before=${encodeURIComponent(String(first.nextBefore))}`, { token: d.token }))
+    expect((second.items as unknown[]).length).toBe(1)
+    expect(second.nextBefore).toBeNull()
+  })
+
+  it('/device/users/:id answers like the admin route', async () => {
+    const d = await device()
+    await d1Store(env.DB).applyChange(sub(), ev())
+    const body = await json(await call('/device/users/user-1', { token: d.token }))
+    expect(body).toHaveProperty('entitlement')
+    expect((body.subscriptions as unknown[]).length).toBe(1)
+    expect((body.events as unknown[]).length).toBe(1)
+  })
+
+  it('PUT /device/push validates notifyTypes against EventType and stores them', async () => {
+    const d = await device()
+    const bad = await call('/device/push', { method: 'PUT', token: d.token, body: { pushToken: 'ExponentPushToken[x]', notifyTypes: ['started', 'moon'], includeSandbox: false } })
+    expect(bad.status).toBe(400)
+    const ok = await call('/device/push', { method: 'PUT', token: d.token, body: { pushToken: 'ExponentPushToken[x]', notifyTypes: ['started', 'expired'], includeSandbox: true } })
+    expect(ok.status).toBe(204)
+    const [row] = await listDevices(env.DB)
+    expect(row).toMatchObject({ pushToken: 'ExponentPushToken[x]', notifyTypes: ['started', 'expired'], includeSandbox: true })
+  })
+
+  it('POST /device/test and POST /admin/devices/:id/test send one notification', async () => {
+    const d = await device()
+    await setPush(env.DB, d.id, { pushToken: 'ExponentPushToken[t]', notifyTypes: ['started'], includeSandbox: false })
+    const sent: unknown[] = []
+    const fetcher: typeof fetch = async (_input, init) => {
+      sent.push(JSON.parse(String(init?.body)))
+      return Response.json({ data: [{ status: 'ok', id: 'x' }] })
+    }
+    expect(await json(await call('/device/test', { method: 'POST', token: d.token, opts: { fetcher } }))).toEqual({ ok: true, error: null })
+    expect(await json(await call(`/admin/devices/${d.id}/test`, { method: 'POST', token: ADMIN, opts: { fetcher } }))).toEqual({ ok: true, error: null })
+    expect(sent).toHaveLength(2)
+    expect((await call('/admin/devices/missing/test', { method: 'POST', token: ADMIN })).status).toBe(404)
+  })
+
+  it('DELETE /device removes only the calling device', async () => {
+    const a = await device()
+    const b = await device()
+    expect((await call('/device', { method: 'DELETE', token: a.token })).status).toBe(204)
+    expect((await listDevices(env.DB)).map((d) => d.id)).toEqual([b.id])
+  })
+})
+
+describe('admin device routes', () => {
+  beforeEach(async () => {
+    await env.DB.exec('DELETE FROM devices;')
+  })
+
+  it('POST /admin/devices returns a pairUrl whose t is a token deviceForToken accepts', async () => {
+    const res = await call('/admin/devices', { method: 'POST', token: ADMIN, body: { name: "Zach's iPhone" } })
+    expect(res.status).toBe(201)
+    const body = await json(res)
+    const url = new URL(String(body.pairUrl))
+    expect(url.protocol).toBe('revtile:')
+    expect(url.host + url.pathname).toBe('pair')
+    expect(url.searchParams.get('u')).toBe('https://rt.example.workers.dev')
+    expect(url.searchParams.get('n')).toBe('rt.example.workers.dev')
+    const t = url.searchParams.get('t') ?? ''
+    expect(t).toBe(body.token)
+    expect((await deviceForToken(env.DB, t, Date.now()))?.name).toBe("Zach's iPhone")
+  })
+
+  it('falls back to the request origin when REVTILE_URL is unset, and needs a name', async () => {
+    const res = await call('/admin/devices', { method: 'POST', token: ADMIN, body: { name: 'p' }, env: { ...env, ADMIN_TOKEN: ADMIN } })
+    expect(new URL(String((await json(res)).pairUrl)).searchParams.get('u')).toBe('https://revtile.test')
+    expect((await call('/admin/devices', { method: 'POST', token: ADMIN, body: {} })).status).toBe(400)
+  })
+
+  it('GET /admin/devices lists devices without any token', async () => {
+    const { token } = await createDevice(env.DB, { name: 'p' }, Date.now())
+    const res = await call('/admin/devices', { token: ADMIN })
+    const text = await res.text()
+    expect(text).not.toContain(token)
+    const items = (JSON.parse(text) as { items: Json[] }).items
+    expect(items[0]).toMatchObject({ name: 'p', hasPush: false, notifyTypes: ['started', 'trial_started', 'converted', 'renewed', 'refunded'], includeSandbox: false, demo: false })
+    expect(items[0]).not.toHaveProperty('pushToken')
+  })
+
+  it('DELETE /admin/devices/:id answers 204, then 404', async () => {
+    const { id } = await createDevice(env.DB, { name: 'p' }, Date.now())
+    expect((await call(`/admin/devices/${id}`, { method: 'DELETE', token: ADMIN })).status).toBe(204)
+    expect((await call(`/admin/devices/${id}`, { method: 'DELETE', token: ADMIN })).status).toBe(404)
+  })
+})
