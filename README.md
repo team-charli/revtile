@@ -8,9 +8,9 @@
 
 The dinosaurs are hungry. Leave one alone and it eats your revenue figure, bite by bite, and leaves green droppings where the number was. Tap it and it runs off for about three minutes. Tap the droppings and your number comes back. The real number never changes underneath. There is no off switch.
 
-RevTile is your own subscription backend and revenue dashboard, set up for you by Claude Code. It does the job RevenueCat does: it hears from the App Store, Google Play and Stripe every time someone subscribes, renews, cancels or gets refunded. It checks that each message is genuine, keeps the record of who is paying, and answers your app when it asks. Then it draws the whole business as a loud, 8-bit dinosaur dashboard inside Claude.
+RevTile is your own subscription backend and revenue dashboard, set up for you by Claude Code. It does the job RevenueCat does: it hears from the App Store, Google Play and Stripe every time someone subscribes, renews, cancels or gets refunded. It checks that each message is genuine, keeps the record of who is paying, and answers your app when it asks. Then it draws the whole business as a loud, 8-bit dinosaur dashboard: inside Claude, in your browser, or on your phone, where every sale also lands on your lock screen.
 
-> **RevTile is self-hosted.** There is no RevTile service, no RevTile account and no RevTile server. You deploy the code to **your** Cloudflare account, it writes to **your** database and **your** PostHog, and the dashboard lives in **your** Claude. Charli Family Corporation never sees your data, never touches your money and takes no cut. If this repository disappeared tomorrow, your copy would keep running.
+> **RevTile is self-hosted.** There is no RevTile service, no RevTile account and no RevTile server. You run the code on **your** Cloudflare account or **your** own server, it writes to **your** database and **your** PostHog, and the dashboard lives in **your** Claude or **your** browser. Charli Family Corporation never sees your data, never touches your money and takes no cut. If this repository disappeared tomorrow, your copy would keep running.
 
 ## Why
 
@@ -35,6 +35,8 @@ RevTile's column is what its pieces cost on their own free tiers:
 - **D1:** 100,000 rows written and 5 million read a day, 5 GB stored ([pricing](https://developers.cloudflare.com/d1/platform/pricing/)).
 - **PostHog:** 1 million events and 1 million warehouse rows a month ([pricing](https://posthog.com/pricing)).
 
+That's Raptor Mode. In Triceratops Mode the column is whatever your own server already costs, and Brontosaurus Mode adds nothing to the backend you already run.
+
 Store notifications use a sliver of that. A renewal is one request and two rows, so 100,000 subscribers renewing monthly is about 3,300 a day. What can pass the free tier is your own app asking `/entitlement` more than 100,000 times a day. Cloudflare's Workers Paid plan then costs $5 a month, which is the $60. The stores' own commission is the same either way.
 
 ### Where your data lives
@@ -52,30 +54,34 @@ Store notifications use a sliver of that. A renewal is one request and two rows,
 | The answer to "is this user paying?" | RevenueCat's API | Your Cloudflare account (your Worker), behind a password only you hold |
 | The code that runs all of it | RevenueCat's, closed | Your own copy of this repository (MIT) |
 
-In Triceratops Mode, the Cloudflare rows become your own server and its SQLite file. Every account in RevTile's column is one you already own or open yourself. No row says "RevTile", because there is no RevTile server for anything to live on.
+The table is Raptor Mode. In Triceratops Mode, the Cloudflare rows become your own server and its SQLite file, and the dashboard can be your browser instead of Claude. In Brontosaurus Mode, the subscription rows stay wherever you already keep them. Every account in RevTile's column is one you already own or open yourself. No row says "RevTile", because there is no RevTile server for anything to live on.
+
+The phone app adds one path: a notification's text goes from your server through Expo's push service to Apple (APNs) or Google (FCM). The app itself sends nothing to Charli. The optional demo is run by Charli Family Corporation and keeps a demo phone's record until it is unpaired, or after 30 idle days.
 
 RevenueCat keeps more than custody. Its [Terms](https://www.revenuecat.com/terms) (§4.3 and §4.4, last modified March 20, 2024) let it analyze information "concerning Customer Data and data derived therefrom" and use it "for other RevenueCat offerings". They also let it disclose that information "in aggregate or other de-identified form", during and after your contract, and RevenueCat owns that aggregate. Its [State of Subscription Apps 2026](https://www.revenuecat.com/state-of-subscription-apps) report is built that way, from 115,000+ apps. Its sub-processors are listed [here](https://www.revenuecat.com/subprocessors). To be fair: we found no evidence that RevenueCat sells your customers' personal data, and its [privacy policy](https://www.revenuecat.com/privacy) and [data processing agreement](https://www.revenuecat.com/dpa) set limits on it.
 
 RevTile is Charli Family Corporation's first open-source release. It is the setup [Charli](https://charli.chat) runs in production, packaged so you can run it too.
 
-
-The phone app adds one path: a notification's text goes from your server through Expo's push service to Apple (APNs) or Google (FCM). The app itself sends nothing to Charli; the optional demo is run by Charli Family Corporation and keeps a demo phone's record until it is unpaired, or 30 idle days.
-
 ## Install
 
-In Claude Code:
+Add the plugin in Claude Code, then pick the setup for your mode (below):
 
 ```
 /plugin marketplace add team-charli/revtile
 /plugin install revtile@revtile
-/revtile setup
 ```
 
-`/revtile setup` asks which stores you sell on. It collects each store's credentials, creates your database, deploys your Worker, points each store's notifications at it, wires PostHog, creates your dashboard, and proves every pipe with a test notification. Plan on one sitting.
+| Mode | Run | What it sets up |
+|---|---|---|
+| 🦖 Raptor (Cloudflare) | `/revtile setup` | Your database and Worker on Cloudflare, each store's notifications pointed at it, PostHog, the Claude dashboard, and a test notification through every pipe |
+| 🦏 Triceratops (your own server) | `/revtile setup --anywhere` | The same RevTile on your server with Bun or Docker and one SQLite file, its own dashboard behind a password, and the stores pointed at it |
+| 🦕 Brontosaurus (your own backend) | `/revtile brontosaurus` | The dashboard over the subscriptions you already keep. For the phone app, a RevTile with no store keys that your backend tells about each sale |
+
+Each takes one sitting. Then, in any mode, the [phone app](#the-phone-app) and [the CLI](#the-cli).
 
 ## Four modes
 
-**🦖 Raptor Mode** is the default, and it works out of the box. Everything is created for you:
+**🦖 Raptor Mode** is the default: everything runs on your own Cloudflare account, and everything is created for you:
 
 ```
  App Store ──┐                        ┌──▶ D1 (subscriptions + every event)
@@ -85,7 +91,7 @@ In Claude Code:
           Claude dashboard ◀── Cloudflare connector + PostHog connector
 ```
 
-**🦕 Brontosaurus Mode** is bring-your-own. You already keep subscriptions somewhere, and you only want the dashboard. `/revtile brontosaurus` walks pointing the dashboard at your own queries. See [docs/brontosaurus.md](docs/brontosaurus.md).
+**🦕 Brontosaurus Mode** is bring-your-own. You already keep subscriptions somewhere, and you want the dashboard (and, if you like, the phone app) without moving them. `/revtile brontosaurus` points the dashboard at your own queries; for the phone, your backend reports each sale to a RevTile with one call. See [docs/brontosaurus.md](docs/brontosaurus.md).
 
 **🦏 Triceratops Mode** runs anywhere. It's the same RevTile on your own server or laptop with Bun or Docker: one SQLite file, the same store checks, the same paying rule, and the same dashboard served by the server itself behind a password. No Cloudflare and no Claude needed to run it.
 
@@ -124,7 +130,7 @@ npm i -g revtile                              # or: bunx revtile
 There are also single-file downloads for macOS, Linux and Windows on each [release](https://github.com/team-charli/revtile/releases).
 
 ```
-revtile login https://revtile.you.workers.dev   # asks for your ADMIN_TOKEN, never echoes it
+revtile login https://revtile.you.workers.dev   # or your server's address; asks for your ADMIN_TOKEN, never echoes it
 revtile status                                  # who just subscribed, who's paying, trials
 revtile who <user-id>                           # is this person paying, and their whole history
 revtile events --follow                         # subscribes, renewals and cancels as they land
@@ -138,11 +144,17 @@ revtile export --out revtile.csv                # every subscription and event
 
 ## What you need
 
-| | Raptor Mode needs |
+| | 🦖 Raptor | 🦏 Triceratops | 🦕 Brontosaurus |
+|---|---|---|---|
+| Where it runs | A Cloudflare account (free is fine), `wrangler` logged in | A server or laptop with Bun or Docker, reachable over public HTTPS | Your existing backend; a Cloudflare account too if you want the phone app |
+| Claude | Claude Code, plus the Cloudflare and PostHog connectors for the dashboard | Claude Code for setup only; the dashboard is in your browser | Claude Code, plus a connector to wherever your subscriptions live |
+| PostHog | A project. Its Stripe and App Store Connect sources supply "what reached the bank" | The same, optional | Optional |
+| Store credentials | Each store you sell on (below) | Each store you sell on (below) | None: your backend already handles the stores |
+
+The store credentials, for Raptor and Triceratops:
+
+| Store | What it needs |
 |---|---|
-| Cloudflare | An account (free is fine) and `wrangler` logged in |
-| Claude | Claude Code, plus the Cloudflare and PostHog connectors in Claude for the dashboard |
-| PostHog | A project. Its Stripe and App Store Connect sources supply "what reached the bank" |
 | App Store | An In-App Purchase key (for the App Store Server API), an App Store Connect API key with the Admin role (for sales reports), your bundle id and vendor number |
 | Google Play | A service account with Play Console access to your app, and a Google Cloud project for Pub/Sub |
 | Stripe | A secret key |
@@ -151,13 +163,13 @@ Sell on only one or two stores? Skip the rest. A store without credentials is si
 
 ## Your app's side
 
-RevTile has no SDK. Use Apple's StoreKit, Google Play Billing and Stripe Checkout directly, and pass your own user id with each purchase:
+This is for Raptor and Triceratops, where RevTile is your subscription backend. (In Brontosaurus Mode your own backend keeps that job.) RevTile has no SDK. Use Apple's StoreKit, Google Play Billing and Stripe Checkout directly, and pass your own user id with each purchase:
 
 - **App Store:** set `appAccountToken` to a UUID for your user. After a purchase, POST the signed transaction to `/apple/verify`.
 - **Google Play:** set `obfuscatedAccountId` to your user id. After a purchase, POST the purchase token to `/google/verify`.
 - **Stripe:** set `client_reference_id` on the Checkout Session, or `metadata.user_id` on the subscription.
 
-To ask whether someone is paying, have your server call `GET /entitlement/<user id>` with `Authorization: Bearer <ENTITLEMENT_TOKEN>`. The answer looks like this:
+To ask whether someone is paying, have your server call `GET /entitlement/<user id>` on your RevTile (Worker or server) with `Authorization: Bearer <ENTITLEMENT_TOKEN>`. The answer looks like this:
 
 ```json
 { "paying": true, "store": "apple", "productId": "pro_monthly", "until": "2027-01-14T08:00:00Z" }
@@ -167,7 +179,7 @@ A purchase without a user id is still kept, and shows as unattributed on the das
 
 ## The paying rule
 
-A subscription counts as paying while it is a production subscription in a live state (active, trialing or in a billing grace period) and its period, or its grace period, is still ahead. Cancelling stops renewal, not access: a cancelled subscription keeps paying until its period ends. A refund ends it at once. Sandbox purchases are recorded and never counted. Because stores renew a little after the period ends (Stripe charges about an hour later, Play and Apple around expiry), an auto-renewing subscription stays paying for a renewal lag of 24 hours past its period, then stops unless the renewal arrives. The lag is the Worker var `RENEWAL_LAG_HOURS`, and `0` turns it off. A subscription set not to renew gets no lag. Every 6 hours the Worker re-reads, from its store, any live subscription whose period ended without a renewal (after 6 hours for Stripe, 12 for Apple and Play). That way a missed renewal is caught before the lag runs out.
+A subscription counts as paying while it is a production subscription in a live state (active, trialing or in a billing grace period) and its period, or its grace period, is still ahead. Cancelling stops renewal, not access: a cancelled subscription keeps paying until its period ends. A refund ends it at once. Sandbox purchases are recorded and never counted. Because stores renew a little after the period ends (Stripe charges about an hour later, Play and Apple around expiry), an auto-renewing subscription stays paying for a renewal lag of 24 hours past its period, then stops unless the renewal arrives. The lag is the setting `RENEWAL_LAG_HOURS` (a Worker var, or the server's environment), and `0` turns it off. A subscription set not to renew gets no lag. Every 6 hours your RevTile re-reads, from its store, any live subscription whose period ended without a renewal (after 6 hours for Stripe, 12 for Apple and Play). That way a missed renewal is caught before the lag runs out.
 
 ## Project layout
 
@@ -178,7 +190,8 @@ worker/           the RevTile Worker (TypeScript, Hono, D1)
 server/           Triceratops Mode: the same Worker on Bun with SQLite, plus Docker
 cli/              the revtile command
 dashboard/        the dashboard's page, logic and datasets
-docs/             art, the Brontosaurus and Triceratops guides, design and plans
+mobile/           the RevTile phone app (Expo)
+docs/             art, the Brontosaurus, Triceratops and Trilobite guides, design and plans
 ```
 
 ## Coming later
