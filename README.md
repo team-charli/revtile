@@ -33,19 +33,24 @@ RevTile's column is what its pieces cost on their own free tiers:
 
 Store notifications use a sliver of that. A renewal is one request and two rows, so 100,000 subscribers renewing monthly is about 3,300 a day. What can pass the free tier is your own app asking `/entitlement` more than 100,000 times a day. Cloudflare's Workers Paid plan then costs $5 a month, which is the $60. The stores' own commission is the same either way.
 
-### Where your data goes
+### Where your data lives
 
-| | RevenueCat | RevTile |
+| Your data | With RevenueCat | With RevTile |
 |---|---|---|
-| Who runs it | RevenueCat, Inc. | You, on your own accounts |
-| Where your customers' subscription records live | RevenueCat's servers and its sub-processors ([list](https://www.revenuecat.com/subprocessors)) | Your Cloudflare D1 database |
-| Who can read them | RevenueCat, its sub-processors, and you | You, plus Cloudflare as your host. No third company is in the path |
-| Rights over data derived from your customers' data | Its [Terms](https://www.revenuecat.com/terms), §4.3 and §4.4 (last modified March 20, 2024): it may "collect and analyze" information "concerning Customer Data and data derived therefrom", use it "for other RevenueCat offerings", and disclose it "in aggregate or other de-identified form in connection with its business", during and after your contract. It owns that aggregated or de-identified data | None. RevTile is MIT code with no company behind the running copy |
-| Your numbers in cross-industry benchmarks | Its [State of Subscription Apps 2026](https://www.revenuecat.com/state-of-subscription-apps) is built on aggregated, anonymized data from 115,000+ apps using RevenueCat | Never pooled with anyone else's |
-| Your revenue figures on someone else's dashboard | Yes, theirs | No. The dashboard runs in your Claude, on your connectors |
-| Leaving | Export, then rebuild elsewhere | Nothing to leave. It is your SQL database |
+| Who subscribed, to what, at what price, until when | RevenueCat's servers | Your Cloudflare account (a D1 database) |
+| Every renewal, cancellation, refund and billing failure, as history | RevenueCat's servers | Your Cloudflare account (the same database) |
+| The stores' notifications as they arrive | Sent to RevenueCat | Sent to your Cloudflare account (your Worker). Google Play's pass through your Google Cloud account (Pub/Sub) first |
+| Your App Store key, Play service account and Stripe key | Uploaded to RevenueCat | Your Cloudflare account (Worker secrets) |
+| Your users' ids, linked to their purchases | RevenueCat's servers | Your Cloudflare account, and your PostHog account if you send events there |
+| Subscription events for analytics | RevenueCat's charts, plus the integrations you switch on | Your PostHog account |
+| What reached your bank (Apple's sales reports, Stripe's balance) | RevenueCat's servers | Your PostHog account, pulled from your own App Store Connect and Stripe accounts |
+| The revenue dashboard | RevenueCat's website | Your Claude account, reading through your own Cloudflare and PostHog connectors |
+| The answer to "is this user paying?" | RevenueCat's API | Your Cloudflare account (your Worker), behind a password only you hold |
+| The code that runs all of it | RevenueCat's, closed | Your own copy of this repository (MIT) |
 
-To be fair to RevenueCat: we found no evidence that it sells your customers' personal data. Its [privacy policy](https://www.revenuecat.com/privacy) and [data processing agreement](https://www.revenuecat.com/dpa) set limits on personal data. What its terms keep is the right to learn from, and publish in aggregate, the business your app does. With RevTile there's no one to grant that right to.
+Every account in RevTile's column is one you already own or open yourself. No row says "RevTile", because there is no RevTile server for anything to live on.
+
+RevenueCat keeps more than custody. Its [Terms](https://www.revenuecat.com/terms) (§4.3 and §4.4, last modified March 20, 2024) let it analyze information "concerning Customer Data and data derived therefrom" and use it "for other RevenueCat offerings". They also let it disclose that information "in aggregate or other de-identified form", during and after your contract, and RevenueCat owns that aggregate. Its [State of Subscription Apps 2026](https://www.revenuecat.com/state-of-subscription-apps) report is built that way, from 115,000+ apps. Its sub-processors are listed [here](https://www.revenuecat.com/subprocessors). To be fair: we found no evidence that RevenueCat sells your customers' personal data, and its [privacy policy](https://www.revenuecat.com/privacy) and [data processing agreement](https://www.revenuecat.com/dpa) set limits on it.
 
 RevTile is Charli Family Corporation's first open-source release. It is the setup [Charli](https://charli.chat) runs in production, packaged so you can run it too.
 
