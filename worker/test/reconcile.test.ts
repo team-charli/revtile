@@ -1,4 +1,4 @@
-import { env } from 'cloudflare:test'
+import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { DEFAULT_RENEWAL_LAG_HOURS } from '../src/entitlement'
 import type { Env } from '../src/env'

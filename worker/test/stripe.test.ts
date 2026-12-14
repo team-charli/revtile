@@ -1,4 +1,5 @@
-import { createExecutionContext, env, waitOnExecutionContext } from 'cloudflare:test'
+import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test'
+import { env } from 'cloudflare:workers'
 import Stripe from 'stripe'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Env } from '../src/env'

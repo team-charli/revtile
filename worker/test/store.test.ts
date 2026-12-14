@@ -1,4 +1,4 @@
-import { env } from 'cloudflare:test'
+import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { d1Store, sha256Hex } from '../src/store'
 import type { EventInput, SubscriptionInput } from '../src/types'

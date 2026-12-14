@@ -1,4 +1,4 @@
-import { env } from 'cloudflare:test'
+import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 
 const SUB_COLUMNS = ['id', 'user_id', 'store', 'store_ref', 'product_id', 'status', 'period_start', 'period_end', 'grace_until', 'auto_renew', 'price_micros', 'currency', 'environment', 'created_at', 'updated_at']

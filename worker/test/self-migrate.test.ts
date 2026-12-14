@@ -1,4 +1,4 @@
-import { env } from 'cloudflare:test'
+import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { MIGRATIONS } from '../src/migrations.generated'
 import { ensureMigrated } from '../src/self-migrate'

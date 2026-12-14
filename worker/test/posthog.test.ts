@@ -1,4 +1,4 @@
-import { env } from 'cloudflare:test'
+import { env } from 'cloudflare:workers'
 import { describe, expect, it, vi } from 'vitest'
 import { mirrorToPosthog } from '../src/posthog'
 import type { Change } from '../src/types'

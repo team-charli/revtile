@@ -1,8 +1,10 @@
-import type { Env } from '../src/env'
+import type { Env as RevtileEnv } from '../src/env'
 
-declare module 'cloudflare:test' {
-  interface ProvidedEnv extends Env {
-    FRESH_DB: D1Database
-  TEST_MIGRATIONS: D1Migration[]
+declare global {
+  namespace Cloudflare {
+    interface Env extends RevtileEnv {
+      FRESH_DB: D1Database
+      TEST_MIGRATIONS: D1Migration[]
+    }
   }
 }

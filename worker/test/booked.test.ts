@@ -1,4 +1,4 @@
-import { env } from 'cloudflare:test'
+import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { bookedFor } from '../src/booked'
 import { isoUtc, type Environment, type EventType } from '../src/types'

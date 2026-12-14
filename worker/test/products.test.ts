@@ -1,4 +1,4 @@
-import { env } from 'cloudflare:test'
+import { env } from 'cloudflare:workers'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Env } from '../src/env'
 import { ensureStripeName, listProducts, productName, setProductName, syncProducts } from '../src/products'

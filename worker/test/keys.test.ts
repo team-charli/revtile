@@ -1,5 +1,5 @@
 /** One real sale, one ledger row: the keys that make a store's second word on the same thing a duplicate. */
-import { env } from 'cloudflare:test'
+import { env } from 'cloudflare:workers'
 import type Stripe from 'stripe'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Env } from '../src/env'

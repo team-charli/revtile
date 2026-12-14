@@ -1,4 +1,5 @@
-import { createExecutionContext, env, waitOnExecutionContext } from 'cloudflare:test'
+import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test'
+import { env } from 'cloudflare:workers'
 import sharedSql from '../src/datasets-sql.json'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createDevice, deviceForToken, listDevices, setPush } from '../src/devices'

@@ -1,4 +1,5 @@
-import { SELF, createExecutionContext, env, waitOnExecutionContext } from 'cloudflare:test'
+import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test'
+import { env, exports } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { entitlementFor, isPaying } from '../src/entitlement'
 import { createApp } from '../src/index'
@@ -79,13 +80,13 @@ describe('GET /entitlement/:user_id', () => {
     )
   })
   it('refuses a request without the token', async () => {
-    const res = await SELF.fetch('https://revtile.test/entitlement/user-e')
+    const res = await exports.default.fetch('https://revtile.test/entitlement/user-e')
     expect(res.status).toBe(401)
-    const wrong = await SELF.fetch('https://revtile.test/entitlement/user-e', { headers: { Authorization: 'Bearer nope' } })
+    const wrong = await exports.default.fetch('https://revtile.test/entitlement/user-e', { headers: { Authorization: 'Bearer nope' } })
     expect(wrong.status).toBe(401)
   })
   it('answers for the user with the right token', async () => {
-    const res = await SELF.fetch('https://revtile.test/entitlement/user-e', { headers: { Authorization: 'Bearer test-entitlement-token' } })
+    const res = await exports.default.fetch('https://revtile.test/entitlement/user-e', { headers: { Authorization: 'Bearer test-entitlement-token' } })
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ paying: true, access: true, store: 'stripe', productId: 'pro', until: '2099-01-01T00:00:00Z', environment: 'production' })
   })
