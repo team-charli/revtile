@@ -130,6 +130,7 @@ npm i -g revtile                              # or: bunx revtile
 There are also single-file downloads for macOS, Linux and Windows on each [release](https://github.com/team-charli/revtile/releases).
 
 ```
+revtile quickstart --mode raptor                # a prompt to paste into your agent (Claude Code or any other) that sets RevTile up
 revtile login https://revtile.you.workers.dev   # or your server's address; asks for your ADMIN_TOKEN, never echoes it
 revtile status                                  # who just subscribed, who's paying, trials
 revtile who <user-id>                           # is this person paying, and their whole history
