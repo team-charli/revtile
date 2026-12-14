@@ -13,7 +13,7 @@ const go = async (argv: string[]) => {
 describe('revtile quickstart', () => {
   it('tells the agent that wd (whatever dude) takes the recommended default, in every mode', () => {
     for (const mode of [null, 'raptor', 'triceratops', 'brontosaurus'] as const) {
-      expect(quickstartPrompt(mode)).toMatch(/"wd" \(whatever dude\), choose the recommended default/)
+      expect(quickstartPrompt(mode)).toMatch(/"wd" \(whatever dude\), choose whatever leaves me the absolute minimum total moves/)
     }
   })
 

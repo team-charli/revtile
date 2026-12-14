@@ -61,7 +61,7 @@ export function quickstartPrompt(mode: Mode | null): string {
   lines.push(
     '',
     'Ask me which stores I sell on (App Store, Google Play, Stripe) before you start, and skip the rest.',
-    'If I answer any question with "wd" (whatever dude), choose the recommended default, tell me in one line what you chose, and keep going. Do everything you can yourself; ask me only for what only I can do.',
+    'If I answer any question with "wd" (whatever dude), choose whatever leaves me the absolute minimum total moves, tell me in one line what you chose, and keep going; a wd stands for the rest of the setup. Do everything you can yourself; ask me only for what only I can do.',
     'Never ask me to paste a secret into this chat: I type each key into its own prompt (wrangler, the server env, or `revtile login`) myself.',
     "Prove each store with a test notification, then tell me in a few lines: my RevTile's address, the dashboard link, and how my app asks whether a user is paying.",
     'Last, the phone: tell me to install the RevTile app and run `revtile phone` in my own terminal to pair it; then check `revtile phone list` and send a test notification.',
