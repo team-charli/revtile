@@ -7,7 +7,6 @@ import { entitlementFor, renewalLagHours, tokensMatch } from './entitlement'
 import type { Env } from './env'
 import { googleRoutes } from './google/routes'
 import type { AppOptions } from './options'
-import { reconcile } from './reconcile'
 import { d1Store } from './store'
 import { stripeRoutes } from './stripe/routes'
 
@@ -51,8 +50,4 @@ export const app = createApp()
 
 export default {
   fetch: app.fetch,
-  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    const result = await reconcile(env, d1Store(env.DB), { ctx })
-    console.log(JSON.stringify({ revtile: 'reconcile', ...result }))
-  },
 } satisfies ExportedHandler<Env>

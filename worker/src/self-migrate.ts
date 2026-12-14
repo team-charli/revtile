@@ -18,7 +18,7 @@ export async function ensureMigrated(db: D1Database): Promise<void> {
   }
 }
 
-/** Once per isolate: the first request (or cron) waits for it; a failure is retried next time. */
+/** Once per isolate: the first request (or reconcile run) waits for it; a failure is retried next time. */
 export function migratedOnce(db: D1Database): Promise<void> {
   done ??= ensureMigrated(db).catch((err) => { done = null; throw err })
   return done

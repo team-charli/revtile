@@ -12,7 +12,7 @@ import { isoUtc, type EventInput, type EventType, type StoreId, type Subscriptio
 
 /** How long past its period end a live row may sit with no renewal before the
  *  reconcile asks its store: allowances for the store's usual renewal lag. Each,
- *  plus the six hours between cron runs, stays inside the entitlement's renewal
+ *  plus the six hours between reconcile runs (reconciler.ts), stays inside the entitlement's renewal
  *  lag (DEFAULT_RENEWAL_LAG_HOURS), so a dropped renewal is caught before the
  *  lag runs out. */
 export const ALLOWANCE_HOURS: Record<StoreId, number> = { apple: 12, google_play: 12, stripe: 6 }
@@ -101,7 +101,7 @@ async function reread(env: Env, store: RevtileStore, row: Subscription, deps: Re
   }
 }
 
-/** The cron job (every six hours): re-read every live row whose period ended without a renewal,
+/** The reconcile (every six hours, on the Reconciler's alarm): re-read every live row whose period ended without a renewal,
  *  and check that each store's notification pipe still exists. */
 export async function reconcile(env: Env, store: RevtileStore, deps: ReconcileDeps = {}): Promise<ReconcileResult> {
   const full = { ...deps, fetcher: deps.fetcher ?? fetch, now: deps.now ?? Date.now }

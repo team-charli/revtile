@@ -1,8 +1,9 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   // RevTile runs on YOUR Cloudflare account; nothing here names anyone else's.
-  // The D1 database has no id on purpose: the first `wrangler deploy` (or the
-  // Deploy to Cloudflare button) creates it on your account.
+  // The D1 database has no id and no name on purpose: the first `wrangler deploy` (or the
+  // Deploy to Cloudflare button) creates it on your account, as "revtile-db". A name would make
+  // wrangler look it up by name first, which a temporary (claimable) account is not allowed to do.
   "name": "revtile",
   "main": "src/entry.ts",
   "compatibility_date": "2026-03-01",
@@ -11,14 +12,14 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "revtile",
       "migrations_dir": "migrations"
     }
   ],
   // The phone app's routes (/device/*): 60 requests a minute per address and per device, counted by
   // Cloudflare across every location (RevTile stores nothing). Without it the Worker still limits, per isolate.
   "ratelimits": [{ "name": "DEVICE_LIMITER", "namespace_id": "4102", "simple": { "limit": 60, "period": 60 } }],
-  "triggers": { "crons": ["17 */6 * * *"] },
+  // The six-hourly reconcile runs on this Durable Object's alarm (src/reconciler.ts), not a cron.
+  "exports": { "Reconciler": { "type": "durable-object", "storage": "sqlite" } },
   "vars": {
     "POSTHOG_HOST": "https://us.i.posthog.com",
     // Your Worker's public URL, set by /revtile setup after the first deploy.
