@@ -133,6 +133,57 @@ describe('the Bun server', () => {
     expect(await ent.json()).toMatchObject({ paying: true, store: 'stripe', productId: 'price_monthly' })
   })
 
+  it('a Stripe webhook on the Bun server pushes to a paired device', async () => {
+    const pushed: unknown[] = []
+    const fetcher: typeof fetch = Object.assign(
+      async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+        const url = input instanceof Request ? input.url : String(input)
+        if (url === 'https://exp.host/--/api/v2/push/send') {
+          pushed.push(JSON.parse(String(init?.body)))
+          return Response.json({ data: [{ status: 'ok', id: 't' }] })
+        }
+        if (url.startsWith('https://api.stripe.com/v1/prices/price_monthly')) {
+          return Response.json({ id: 'price_monthly', object: 'price', product: { id: 'prod_1', object: 'product', name: 'Starter' } })
+        }
+        if (url.startsWith('https://api.stripe.com/v1/checkout/sessions')) return Response.json({ object: 'list', data: [], has_more: false, url: '/v1/checkout/sessions' })
+        throw new Error(`unexpected outbound fetch: ${url}`)
+      },
+      { preconnect: fetch.preconnect },
+    )
+    dir = mkdtempSync(join(tmpdir(), 'revtile-server-'))
+    const s = await startServer({
+      env: { ENTITLEMENT_TOKEN: TOKEN, DASHBOARD_PASSWORD: 'pw', REVTILE_DB: join(dir, 'revtile.sqlite'), ADMIN_TOKEN: 'admin-bun', STRIPE_SECRET_KEY: 'sk_test_x', STRIPE_WEBHOOK_SECRET: SECRET },
+      port: 0,
+      appOptions: { fetcher },
+      reconcileDeps: { fetcher: noNetwork },
+      schedule: fakeSchedule().schedule,
+      log: () => {},
+    })
+    running = s
+
+    const paired = await fetch(`${s.url}/admin/devices`, { method: 'POST', headers: { Authorization: 'Bearer admin-bun', 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'bun phone' }) })
+    expect(paired.status).toBe(201)
+    const { token } = (await paired.json()) as { token: string }
+    const reg = await fetch(`${s.url}/device/push`, { method: 'PUT', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ pushToken: 'ExponentPushToken[bun]', notifyTypes: ['started'], includeSandbox: false }) })
+    expect(reg.status).toBe(204)
+
+    const periodEnd = Math.floor(Date.now() / 1000) + 30 * 86_400
+    const subscription = {
+      id: 'sub_bun_push', object: 'subscription', status: 'active', livemode: true, customer: 'cus_1', currency: 'usd',
+      cancel_at_period_end: false, cancel_at: null, metadata: { user_id: 'user-bun' }, trial_end: null,
+      items: { object: 'list', data: [{ id: 'si_1', object: 'subscription_item', quantity: 1, current_period_start: periodEnd - 30 * 86_400, current_period_end: periodEnd, price: { id: 'price_monthly', object: 'price', currency: 'usd', unit_amount: 5999, recurring: { interval: 'month' } } }] },
+    }
+    const payload = JSON.stringify({
+      id: 'evt_bun_push', object: 'event', api_version: '2025-03-31.basil', created: periodEnd - 30 * 86_400, livemode: true,
+      type: 'customer.subscription.created', pending_webhooks: 1, request: { id: null, idempotency_key: null }, data: { object: subscription },
+    })
+    const signature = await new Stripe('sk_test_x').webhooks.generateTestHeaderStringAsync({ payload, secret: SECRET })
+    const res = await fetch(`${s.url}/stripe/webhook`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'stripe-signature': signature }, body: payload })
+    expect(res.status).toBe(200)
+    await s.settled()
+    expect(pushed).toEqual([[{ to: 'ExponentPushToken[bun]', title: 'New subscriber 🦖', body: 'Someone just started Starter (Stripe) for $59.99.', sound: 'default' }]])
+  })
+
   it('mounts the dashboard routes at /dashboard/', async () => {
     const s = await boot()
     expect((await fetch(`${s.url}/dashboard/`)).status).toBe(401)
