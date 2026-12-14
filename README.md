@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/art/revtile-hero.png" alt="RevTile: pixel money travels from customer to store to a marble bank on the Acropolis, chased by an orange stegosaurus while a purple dinosaur bites the bank's facade" width="100%"></p>
 
-# RevTile
+# RevTile by [Charli](https://charli.chat)
 
 **Only dinosaurs stand between you and your money.**
 
