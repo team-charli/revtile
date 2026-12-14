@@ -402,10 +402,25 @@ describe('POST /google/verify', () => {
     expect(await eventTypes()).toEqual(['started'])
   })
 
-  it('uses the app\'s user id when Play carries none', async () => {
+  it('binds the user the developer\'s server names when Play carries none', async () => {
     const s = stub({ 'tok-v': purchase({ externalAccountIdentifiers: undefined }) })
-    await call('/google/verify', JSON.stringify({ purchaseToken: 'tok-v', userId: 'app-user-7' }), s)
+    const res = await call('/google/verify', JSON.stringify({ purchaseToken: 'tok-v', userId: 'app-user-7' }), s, { auth: 'Bearer test-entitlement-token' })
+    expect(await res.json()).toMatchObject({ access: true })
     expect((await row('tok-v'))?.user_id).toBe('app-user-7')
+  })
+
+  it('from the device a claimed user id binds nothing', async () => {
+    const s = stub({ 'tok-d': purchase({ externalAccountIdentifiers: undefined }) })
+    await call('/google/verify', JSON.stringify({ purchaseToken: 'tok-d', userId: 'app-user-7' }), s)
+    expect((await row('tok-d'))?.user_id).toBeNull()
+  })
+
+  it('answers 409 when Play\'s account id belongs to someone else, and refuses a wrong server token', async () => {
+    const s = stub({ 'tok-x': purchase({ externalAccountIdentifiers: { obfuscatedExternalAccountId: 'someone-else' } }) })
+    const res = await call('/google/verify', JSON.stringify({ purchaseToken: 'tok-x', userId: 'app-user-7' }), s, { auth: 'Bearer test-entitlement-token' })
+    expect(res.status).toBe(409)
+    expect(await count('subscriptions')).toBe(0)
+    expect((await call('/google/verify', JSON.stringify({ purchaseToken: 'tok-x', userId: 'app-user-7' }), s, { auth: 'Bearer wrong' })).status).toBe(401)
   })
 
   it('refuses a token Play does not know, and a body without one', async () => {

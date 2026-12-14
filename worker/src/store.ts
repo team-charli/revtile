@@ -154,7 +154,11 @@ export function d1Store(db: D1Database): RevtileStore {
     },
 
     async forUser(userId) {
-      const { results } = await db.prepare(`${SELECT} WHERE user_id = ? ORDER BY created_at`).bind(userId).all<Row>()
+      // The developer's own id, or the account token RevTile issued for it (accounts.ts).
+      const { results } = await db
+        .prepare(`${SELECT} WHERE user_id = ? OR user_id = (SELECT token FROM account_tokens WHERE user_id = ?) ORDER BY created_at`)
+        .bind(userId, userId)
+        .all<Row>()
       return results.map(fromRow)
     },
 

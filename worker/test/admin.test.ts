@@ -149,7 +149,7 @@ describe('GET /admin/users/:userId', () => {
 
   it('answers a user RevTile has never heard of as not paying, with empty lists', async () => {
     expect(await json(await call('/admin/users/nobody'))).toEqual({
-      entitlement: { paying: false, store: null, productId: null, until: null }, subscriptions: [], events: [],
+      entitlement: { paying: false, access: false, store: null, productId: null, until: null, environment: null }, subscriptions: [], events: [],
     })
   })
 })

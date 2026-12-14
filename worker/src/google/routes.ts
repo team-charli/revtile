@@ -1,5 +1,6 @@
 import { Hono, type Context } from 'hono'
-import { isPaying, renewalLagHours } from '../entitlement'
+import { hasAccess, isPaying, renewalLagHours } from '../entitlement'
+import { callerOf, mayBind } from '../accounts'
 import type { Env } from '../env'
 import type { AppOptions } from '../options'
 import { recordChange } from '../record'
@@ -157,7 +158,12 @@ export function googleRoutes(opts: AppOptions): Hono<{ Bindings: Env }> {
     return c.json({ received: true, duplicate: result ? result.duplicate : true, acknowledged })
   })
 
+  /** After a Play purchase or restore: `{ purchaseToken, userId? }`. Same rule as Apple's: from the
+   *  developer's server (Bearer ENTITLEMENT_TOKEN) it binds `userId` or answers 409; from the device
+   *  only Play's obfuscated account id binds a user. */
   app.post('/verify', async (c) => {
+    const caller = callerOf(c)
+    if (caller === 'refused') return c.json({ error: 'unauthorized' }, 401)
     let body: { purchaseToken?: unknown; userId?: unknown }
     try {
       body = await c.req.json()
@@ -166,11 +172,16 @@ export function googleRoutes(opts: AppOptions): Hono<{ Bindings: Env }> {
     }
     const token = typeof body.purchaseToken === 'string' ? body.purchaseToken : ''
     if (!token) return c.json({ error: 'purchaseToken is required' }, 400)
-    const claimedUser = typeof body.userId === 'string' && body.userId ? body.userId : null
+    const named = typeof body.userId === 'string' && body.userId ? body.userId : null
+    if (caller === 'server' && !named) return c.json({ error: 'userId is required from your server' }, 400)
+    const claimedUser = caller === 'server' ? named : null
 
     const play = await readPlay(c, token, 'verify')
     if (play instanceof Response) return play
 
+    if (claimedUser && !(await mayBind(c.env.DB, play.externalAccountIdentifiers?.obfuscatedExternalAccountId, claimedUser))) {
+      return c.json({ error: 'belongs_to_another_account' }, 409)
+    }
     let subscription = await d1Store(c.env.DB).bySubscriptionRef('google_play', token)
     let duplicate = true
     if (!subscription) {
@@ -188,6 +199,7 @@ export function googleRoutes(opts: AppOptions): Hono<{ Bindings: Env }> {
     const acknowledged = await ensureAcknowledged(c.env, play, token, fetcher)
     return c.json({
       paying: isPaying(subscription, now(), renewalLagHours(c.env.RENEWAL_LAG_HOURS)),
+      access: hasAccess(subscription, now(), renewalLagHours(c.env.RENEWAL_LAG_HOURS)),
       status: subscription.status,
       productId: subscription.productId,
       periodEnd: subscription.periodEnd,

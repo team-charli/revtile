@@ -88,7 +88,7 @@ describe('the Bun server', () => {
     expect((await fetch(`${s.url}/entitlement/user-1`, { headers: { Authorization: 'Bearer wrong' } })).status).toBe(401)
     const res = await fetch(`${s.url}/entitlement/user-1`, { headers: { Authorization: `Bearer ${TOKEN}` } })
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ paying: false, store: null, productId: null, until: null })
+    expect(await res.json()).toEqual({ paying: false, access: false, store: null, productId: null, until: null, environment: null })
   })
 
   it('refuses /entitlement when no ENTITLEMENT_TOKEN is set, whatever is sent', async () => {

@@ -1,5 +1,6 @@
 import { Hono, type Context } from 'hono'
-import { isPaying, renewalLagHours } from '../entitlement'
+import { callerOf, mayBind } from '../accounts'
+import { hasAccess, isPaying, renewalLagHours } from '../entitlement'
 import type { Env } from '../env'
 import type { AppOptions } from '../options'
 import { recordChange } from '../record'
@@ -184,13 +185,20 @@ export function appleRoutes(opts: AppOptions): Hono<{ Bindings: Env }> {
     }
   })
 
-  /** The app, after a StoreKit 2 purchase: `{ signedTransaction, userId? }`. */
+  /** After a StoreKit 2 purchase or restore: `{ signedTransaction, userId? }`. From the developer's
+   *  server (Bearer ENTITLEMENT_TOKEN) the purchase is bound to `userId`, or answers 409 when its
+   *  account token belongs to someone else. From the device (no Authorization) it is verified and
+   *  recorded, but only the store's own account token binds a user: a claimed id is ignored. */
   app.post('/verify', async (c) => {
     const bundleId = c.env.APPLE_BUNDLE_ID
+    const caller = callerOf(c)
+    if (caller === 'refused') return unauthorized(c)
     const body = await bodyField(c, 'signedTransaction')
     const signedTransaction = body?.signedTransaction
     if (typeof signedTransaction !== 'string') return unauthorized(c)
-    const bodyUser = typeof body?.userId === 'string' && body.userId !== '' ? body.userId : null
+    const named = typeof body?.userId === 'string' && body.userId !== '' ? body.userId : null
+    if (caller === 'server' && !named) return c.json({ error: 'userId is required from your server' }, 400)
+    const bodyUser = caller === 'server' ? named : null
 
     const payload = await verified(signedTransaction, anchor, 'signed transaction')
     if (!payload) return unauthorized(c)
@@ -203,6 +211,7 @@ export function appleRoutes(opts: AppOptions): Hono<{ Bindings: Env }> {
     }
     if (tx.bundleId !== bundleId) return unauthorized(c)
     if (tx.type !== AUTO_RENEWABLE) return c.json({ error: `RevTile tracks subscriptions only, not ${tx.type}` }, 400)
+    if (bodyUser && !(await mayBind(c.env.DB, tx.appAccountToken, bodyUser))) return c.json({ error: 'belongs_to_another_account' }, 409)
 
     const nowMs = now()
     const change = appleTransactionChange(tx, null, {
@@ -222,6 +231,7 @@ export function appleRoutes(opts: AppOptions): Hono<{ Bindings: Env }> {
       : await recordChange(c.env, c.executionCtx, change.sub, change.event, opts.fetcher)
     return c.json({
       paying: isPaying(s, nowMs, renewalLagHours(c.env.RENEWAL_LAG_HOURS)),
+      access: hasAccess(s, nowMs, renewalLagHours(c.env.RENEWAL_LAG_HOURS)),
       status: s.status,
       productId: s.productId,
       until: s.graceUntil && s.periodEnd && s.graceUntil > s.periodEnd ? s.graceUntil : s.periodEnd,

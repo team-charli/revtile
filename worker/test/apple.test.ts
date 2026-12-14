@@ -117,9 +117,10 @@ async function notification(
 
 const app = createApp({ appleTrustAnchorDer: ROOT, now: () => NOW })
 
-async function post(path: string, body: unknown, e: typeof appleEnv | typeof env = appleEnv, a = app): Promise<Response> {
+async function post(path: string, body: unknown, e: typeof appleEnv | typeof env = appleEnv, a = app, auth?: string): Promise<Response> {
   const ctx = createExecutionContext()
-  const res = await a.request(`https://revtile.test${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, e, ctx)
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', ...(auth ? { Authorization: `Bearer ${auth}` } : {}) }
+  const res = await a.request(`https://revtile.test${path}`, { method: 'POST', headers, body: JSON.stringify(body) }, e, ctx)
   await waitOnExecutionContext(ctx)
   return res
 }
@@ -355,14 +356,43 @@ describe('POST /apple/notifications', () => {
 })
 
 describe('POST /apple/verify', () => {
-  it('records the app\'s signed transaction with the user it names', async () => {
+  it('records the signed transaction for the user the developer\'s server names', async () => {
     const t = tx()
     delete t.appAccountToken
-    const res = await post('/apple/verify', { signedTransaction: await sign(t), userId: 'user-42' })
+    const res = await post('/apple/verify', { signedTransaction: await sign(t), userId: 'user-42' }, appleEnv, app, 'test-entitlement-token')
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ paying: true, status: 'active', productId: 'pro_annual', until: '2027-12-13T00:00:00Z', environment: 'production', duplicate: false })
+    expect(await res.json()).toEqual({ paying: true, access: true, status: 'active', productId: 'pro_annual', until: '2027-12-13T00:00:00Z', environment: 'production', duplicate: false })
     expect((await row())?.userId).toBe('user-42')
     expect(await eventTypes()).toEqual(['started'])
+  })
+
+  it('from the device (no server token) a claimed user id binds nothing: only the store\'s account token does', async () => {
+    const t = tx()
+    delete t.appAccountToken
+    expect((await post('/apple/verify', { signedTransaction: await sign(t), userId: 'user-42' })).status).toBe(200)
+    expect((await row())?.userId).toBeNull()
+  })
+
+  it('a purchase whose account token belongs to another user answers 409 and binds nothing', async () => {
+    const issue = async (userId: string) => {
+      const ctx = createExecutionContext()
+      const r = await app.request('https://revtile.test/accounts/token', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-entitlement-token' }, body: JSON.stringify({ userId }) }, appleEnv, ctx)
+      await waitOnExecutionContext(ctx)
+      return ((await r.json()) as { appAccountToken: string }).appAccountToken
+    }
+    const alices = await issue('alice')
+    await issue('bob')
+    const signed = await sign(tx({ appAccountToken: alices }))
+    const asBob = await post('/apple/verify', { signedTransaction: signed, userId: 'bob' }, appleEnv, app, 'test-entitlement-token')
+    expect(asBob.status).toBe(409)
+    expect(await asBob.json()).toEqual({ error: 'belongs_to_another_account' })
+    const asAlice = await post('/apple/verify', { signedTransaction: signed, userId: 'alice' }, appleEnv, app, 'test-entitlement-token')
+    expect(asAlice.status).toBe(200)
+    expect(await asAlice.json()).toMatchObject({ paying: true, access: true })
+  })
+
+  it('a wrong server token is refused outright', async () => {
+    expect((await post('/apple/verify', { signedTransaction: await sign(tx()), userId: 'x' }, appleEnv, app, 'not-the-token')).status).toBe(401)
   })
 
   it('lands once when the app and the notification report the same purchase', async () => {

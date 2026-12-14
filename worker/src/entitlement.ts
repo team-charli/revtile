@@ -27,7 +27,14 @@ export function renewalLagHours(raw: string | undefined): number {
  *  so a renewal that never came ends it then. A row that will not renew gets no
  *  lag. Set the lag with RENEWAL_LAG_HOURS. */
 export function isPaying(sub: Subscription, nowMs: number, renewalLag: number = DEFAULT_RENEWAL_LAG_HOURS): boolean {
-  if (sub.environment !== 'production' || !LIVE.has(sub.status)) return false
+  return sub.environment === 'production' && hasAccess(sub, nowMs, renewalLag)
+}
+
+/** Access: the paying rule without the production test. A sandbox (test) purchase unlocks the app,
+ *  so TestFlight, Play testing and App Review work, while revenue, the dashboard and `paying` keep
+ *  counting production only. Only test accounts can make sandbox purchases. */
+export function hasAccess(sub: Subscription, nowMs: number, renewalLag: number = DEFAULT_RENEWAL_LAG_HOURS): boolean {
+  if (!LIVE.has(sub.status)) return false
   const lagMs = sub.autoRenew ? renewalLag * HOUR_MS : 0
   return endOf(sub) + lagMs > nowMs
 }
@@ -38,21 +45,27 @@ function endOf(sub: Subscription): number {
 }
 
 export interface Entitlement {
+  /** A production subscription is live: real money. */
   paying: boolean
+  /** Unlock the app: any live subscription, test purchases included. Gate features on this. */
+  access: boolean
   store: StoreId | null
   productId: string | null
   until: string | null
+  environment: 'production' | 'sandbox' | null
 }
 
 export function entitlementFor(subs: Subscription[], nowMs: number, renewalLag: number = DEFAULT_RENEWAL_LAG_HOURS): Entitlement {
-  let best: Subscription | null = null
-  for (const s of subs) {
-    if (!isPaying(s, nowMs, renewalLag)) continue
-    if (!best || endOf(s) > endOf(best)) best = s
+  const latest = (keep: (s: Subscription) => boolean) => {
+    let best: Subscription | null = null
+    for (const s of subs) if (keep(s) && (!best || endOf(s) > endOf(best))) best = s
+    return best
   }
-  if (!best) return { paying: false, store: null, productId: null, until: null }
+  // A paying (production) subscription is the answer when there is one; else a test one that gives access.
+  const best = latest((s) => isPaying(s, nowMs, renewalLag)) ?? latest((s) => hasAccess(s, nowMs, renewalLag))
+  if (!best) return { paying: false, access: false, store: null, productId: null, until: null, environment: null }
   const until = [best.periodEnd, best.graceUntil].filter((v): v is string => v !== null).sort().pop() ?? null
-  return { paying: true, store: best.store, productId: best.productId, until }
+  return { paying: isPaying(best, nowMs, renewalLag), access: true, store: best.store, productId: best.productId, until, environment: best.environment }
 }
 
 /** Constant-time comparison for the entitlement bearer token. */

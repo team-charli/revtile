@@ -13,10 +13,10 @@ function tables(db: Database): string[] {
 describe('migrate', () => {
   it("applies the Worker's migrations in name order and records them", () => {
     const db = new Database(':memory:')
-    expect(migrate(db, MIGRATIONS_DIR)).toEqual(['0001_init.sql', '0002_pipe_seen.sql', '0003_phone.sql'])
-    expect(tables(db)).toEqual(['_revtile_migrations', 'devices', 'events', 'pipe_seen', 'products', 'subscriptions'])
+    expect(migrate(db, MIGRATIONS_DIR)).toEqual(['0001_init.sql', '0002_pipe_seen.sql', '0003_phone.sql', '0004_accounts.sql'])
+    expect(tables(db)).toEqual(['_revtile_migrations', 'account_tokens', 'devices', 'events', 'pipe_seen', 'products', 'subscriptions'])
     const recorded = db.query<{ name: string }, []>('SELECT name FROM _revtile_migrations ORDER BY name').all()
-    expect(recorded.map((r) => r.name)).toEqual(['0001_init.sql', '0002_pipe_seen.sql', '0003_phone.sql'])
+    expect(recorded.map((r) => r.name)).toEqual(['0001_init.sql', '0002_pipe_seen.sql', '0003_phone.sql', '0004_accounts.sql'])
   })
 
   it('is idempotent: a second run applies nothing and keeps the data', () => {

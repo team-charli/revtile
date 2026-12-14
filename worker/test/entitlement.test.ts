@@ -63,10 +63,10 @@ describe('isPaying: renewal lag', () => {
 describe('entitlementFor', () => {
   it('reports the paying row with the latest end', () => {
     const e = entitlementFor([s({ store: 'apple', periodEnd: FUTURE }), s({ store: 'stripe', periodEnd: '2027-01-01T00:00:00Z' }), s({ status: 'expired', periodEnd: '2030-01-01T00:00:00Z' })], NOW)
-    expect(e).toEqual({ paying: true, store: 'stripe', productId: 'p', until: '2027-01-01T00:00:00Z' })
+    expect(e).toEqual({ paying: true, access: true, store: 'stripe', productId: 'p', until: '2027-01-01T00:00:00Z', environment: 'production' })
   })
   it('reports not paying when nothing pays', () => {
-    expect(entitlementFor([], NOW)).toEqual({ paying: false, store: null, productId: null, until: null })
+    expect(entitlementFor([], NOW)).toEqual({ paying: false, access: false, store: null, productId: null, until: null, environment: null })
   })
 })
 
@@ -87,7 +87,7 @@ describe('GET /entitlement/:user_id', () => {
   it('answers for the user with the right token', async () => {
     const res = await SELF.fetch('https://revtile.test/entitlement/user-e', { headers: { Authorization: 'Bearer test-entitlement-token' } })
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ paying: true, store: 'stripe', productId: 'pro', until: '2099-01-01T00:00:00Z' })
+    expect(await res.json()).toEqual({ paying: true, access: true, store: 'stripe', productId: 'pro', until: '2099-01-01T00:00:00Z', environment: 'production' })
   })
 })
 
