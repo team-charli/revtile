@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test'
-import { formatBooked, formatCount, relTime } from './format'
+import { EVENT_TYPES } from './api'
+import { EVENT_NAMES, formatBooked, formatCount, formatDay, relTime } from './format'
 
 describe('formatBooked', () => {
   it('leads with the currency sold in most, not the biggest raw number (one won sale never outranks dollars)', () => {
@@ -29,5 +30,16 @@ describe('formatCount and relTime', () => {
     expect(relTime('2026-12-14T09:00:00Z', now)).toBe('3 h ago')
     expect(relTime('2026-12-11T12:00:00Z', now)).toBe('3 d ago')
     expect(relTime(null, now)).toBe('—')
+  })
+})
+
+describe('one name per event type, and a plain date', () => {
+  it('names every event type once, for the feed, Who and Settings alike', () => {
+    for (const t of EVENT_TYPES) expect(EVENT_NAMES[t].length).toBeGreaterThan(0)
+    expect(EVENT_NAMES.uncanceled).toBe('Auto-renew back on')
+  })
+  it('writes a day as people read it', () => {
+    expect(formatDay('2027-01-13T14:17:31Z')).toBe('Jan 13, 2027')
+    expect(formatDay(null)).toBe('—')
   })
 })

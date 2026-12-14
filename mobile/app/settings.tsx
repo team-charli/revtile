@@ -5,14 +5,10 @@ import { useState } from 'react'
 import { Linking, ScrollView, StyleSheet, Switch, Text, View } from 'react-native'
 import { Button, Small, Tile } from '../src/components/ui'
 import { EVENT_TYPES, type EventType } from '../src/lib/api'
+import { EVENT_NAMES } from '../src/lib/format'
 import { useRevTile } from '../src/state'
 import { theme } from '../src/theme'
 
-const NAMES: Record<EventType, string> = {
-  started: 'New subscriber', trial_started: 'Trial started', converted: 'Trial converted', renewed: 'Renewal',
-  canceled: 'Auto-renew off', uncanceled: 'Auto-renew back on', billing_issue: 'Billing problem', recovered: 'Billing recovered',
-  expired: 'Expired', refunded: 'Refund',
-}
 
 export default function Settings() {
   const { servers, active, setActive, update, forget, guard } = useRevTile()
@@ -56,8 +52,8 @@ export default function Settings() {
       <Tile label={`Notifications from ${active.name}`}>
         {EVENT_TYPES.map((t) => (
           <View key={t} style={styles.row}>
-            <Text style={styles.rowText}>{NAMES[t]}</Text>
-            <Switch value={active.notifyTypes.includes(t)} onValueChange={(on) => void toggle(t, on)} trackColor={{ true: theme.colors.greenDark, false: '#333' }} thumbColor={theme.colors.green} accessibilityLabel={NAMES[t]} />
+            <Text style={styles.rowText}>{EVENT_NAMES[t]}</Text>
+            <Switch value={active.notifyTypes.includes(t)} onValueChange={(on) => void toggle(t, on)} trackColor={{ true: theme.colors.greenDark, false: '#333' }} thumbColor={theme.colors.green} accessibilityLabel={EVENT_NAMES[t]} />
           </View>
         ))}
         <View style={styles.row}>

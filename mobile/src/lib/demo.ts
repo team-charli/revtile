@@ -105,7 +105,7 @@ function customer(slot: number, env: Environment): Customer | null {
       }
     }
     const name = NAMES[slot % NAMES.length] ?? 'sam'
-    c = { id: `${env === 'sandbox' ? 's' : 'p'}${slot}`, userId: `${name}-${(slot * 7919) % 10000}`, env, store, plan, currency, price, start, trialEnd, paidStart, end, events }
+    c = { id: `${env === 'sandbox' ? 's' : 'p'}${slot}`, userId: `${name}-${env === 'sandbox' ? 's' : ''}${(slot * 7919) % 10000}`, env, store, plan, currency, price, start, trialEnd, paidStart, end, events }
   }
   cache.set(key, c)
   return c

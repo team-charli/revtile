@@ -1,5 +1,5 @@
 /** Numbers and times as the app shows them. */
-import type { Booked } from './api'
+import type { Booked, EventType } from './api'
 
 export function formatMoney(micros: number, currency: string): string {
   const amount = micros / 1e6
@@ -34,3 +34,17 @@ export function relTime(iso: string | null | undefined, nowMs: number): string {
 }
 
 export const STORE_NAMES: Record<string, string> = { apple: 'App Store', google_play: 'Play', stripe: 'Stripe' }
+
+/** One display name per event type, for the feed, Who and Settings. */
+export const EVENT_NAMES: Record<EventType, string> = {
+  started: 'New subscriber', trial_started: 'Trial started', converted: 'Trial converted', renewed: 'Renewal',
+  canceled: 'Auto-renew off', uncanceled: 'Auto-renew back on', billing_issue: 'Billing problem', recovered: 'Billing recovered',
+  expired: 'Expired', refunded: 'Refund',
+}
+
+/** A day as people read it ("Jan 13, 2027"), in UTC so it matches the server. */
+export function formatDay(iso: string | null | undefined): string {
+  const t = iso ? Date.parse(iso) : NaN
+  if (Number.isNaN(t)) return '—'
+  return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).format(t)
+}

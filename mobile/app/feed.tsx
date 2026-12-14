@@ -4,15 +4,10 @@ import { useCallback, useEffect, useState } from 'react'
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native'
 import { Small } from '../src/components/ui'
 import type { FeedEvent } from '../src/lib/api'
-import { formatMoney, relTime, STORE_NAMES } from '../src/lib/format'
+import { EVENT_NAMES, formatMoney, relTime, STORE_NAMES } from '../src/lib/format'
 import { useRevTile } from '../src/state'
 import { theme } from '../src/theme'
 
-const LABELS: Record<string, string> = {
-  started: 'New subscriber', trial_started: 'Trial started', converted: 'Trial converted', renewed: 'Renewal',
-  canceled: 'Auto-renew off', uncanceled: 'Auto-renew on', billing_issue: 'Billing problem', recovered: 'Billing recovered',
-  expired: 'Expired', refunded: 'Refund',
-}
 
 export default function Feed() {
   const { guard, active } = useRevTile()
@@ -59,7 +54,7 @@ export default function Feed() {
           accessibilityHint={e.userId ? 'Opens this user' : undefined}
         >
           <View style={styles.line}>
-            <Text style={styles.type}>{LABELS[e.type] ?? e.type}{e.environment === 'sandbox' ? ' · sandbox' : ''}</Text>
+            <Text style={styles.type}>{EVENT_NAMES[e.type] ?? e.type}{e.environment === 'sandbox' ? ' · sandbox' : ''}</Text>
             <Text style={styles.price}>{e.priceMicros !== null && e.currency ? formatMoney(e.priceMicros, e.currency) : ''}</Text>
           </View>
           <Small>{e.productName || e.productId} · {STORE_NAMES[e.store] ?? e.store} · {relTime(e.occurredAt, now)}</Small>

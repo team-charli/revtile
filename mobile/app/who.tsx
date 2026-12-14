@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { ScrollView, StyleSheet, TextInput } from 'react-native'
 import { Big, Button, Small, Tile } from '../src/components/ui'
 import type { UserAnswer } from '../src/lib/api'
-import { relTime, STORE_NAMES } from '../src/lib/format'
+import { EVENT_NAMES, formatDay, relTime, STORE_NAMES } from '../src/lib/format'
 import { useRevTile } from '../src/state'
 import { theme } from '../src/theme'
 
@@ -28,6 +28,8 @@ export default function Who() {
   useEffect(() => { if (params.id) { setId(params.id); void look(params.id) } }, [params.id])
   const now = Date.now()
   const ent = answer?.entitlement
+  // The product's display name, where any of this user's events carries one.
+  const nameOf = (productId: string | null) => answer?.events.find((e) => e.productId === productId && e.productName)?.productName ?? productId
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
@@ -41,11 +43,11 @@ export default function Who() {
         <>
           <Tile label={id.trim()}>
             <Big>{ent.paying ? 'Paying' : 'Not paying'}</Big>
-            {ent.paying ? <Small tone="green">{STORE_NAMES[ent.store ?? ''] ?? ent.store} · {ent.productId} · until {ent.until ?? '—'}</Small> : null}
+            {ent.paying ? <Small tone="green">{STORE_NAMES[ent.store ?? ''] ?? ent.store} · {nameOf(ent.productId)} · until {formatDay(ent.until)}</Small> : null}
             {!answer.subscriptions.length ? <Small>RevTile has no subscription for this user id.</Small> : null}
           </Tile>
           {answer.events.map((e) => (
-            <Small key={e.id}>{e.type} · {e.productId} · {STORE_NAMES[e.store] ?? e.store}{e.environment === 'sandbox' ? ' · sandbox' : ''} · {relTime(e.occurredAt, now)}</Small>
+            <Small key={e.id}>{EVENT_NAMES[e.type] ?? e.type} · {e.productName || e.productId} · {STORE_NAMES[e.store] ?? e.store}{e.environment === 'sandbox' ? ' · sandbox' : ''} · {relTime(e.occurredAt, now)}</Small>
           ))}
         </>
       ) : null}

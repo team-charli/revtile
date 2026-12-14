@@ -100,3 +100,17 @@ describe('the built-in demo (sample data on the phone; it calls no server)', () 
     await api().unpair()
   })
 })
+
+describe('sample customers', () => {
+  it('a user id belongs to one customer: production and sandbox never share one', async () => {
+    const a = api()
+    const owners = new Map<string, string>()
+    for (const e of await all(a)) {
+      if (!e.userId) continue
+      const who = `${e.environment}:${e.id.split('-')[0]}`
+      const seen = owners.get(e.userId)
+      if (seen) expect(seen).toBe(who)
+      else owners.set(e.userId, who)
+    }
+  })
+})
