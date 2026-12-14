@@ -45,10 +45,10 @@ describe('the dinosaur on the phone (the dashboard rules)', () => {
     expect(xAt(half, at + T.EAT_MIN_MS / 2)).toBeLessThan(GEO.figureRight - T.SLIVER)
   })
 
-  it('a whole figure eaten leaves droppings, and the dinosaur runs off the right edge and stays away 150 to 210 s', () => {
+  it('a whole figure eaten leaves droppings, and the dinosaur scurries straight on off the tile and stays away 150 to 210 s', () => {
     const chomping = until(tick(mount(0, GEO, low), 2500), 2550, 'chomping')
     const fled = until(chomping.d, chomping.at, 'fleeing', T.EAT_MAX_MS + 5000)
-    expect(fled.d).toMatchObject({ eaten: 1, droppings: true, facing: 'right' })
+    expect(fled.d).toMatchObject({ eaten: 1, droppings: true, facing: 'left' })
     const gone = until(fled.d, fled.at, 'gone', 5000)
     // It scurries: the run takes its distance at running speed (no stroll), never more than the dashboard's cap.
     const run = (fled.d.t1 - fled.d.t0)
@@ -64,11 +64,11 @@ describe('the dinosaur on the phone (the dashboard rules)', () => {
     expect(half.eaten).toBeGreaterThan(0)
     const now = chomping.at + 30_000
     const tapped = step(half, { kind: 'tapDino' }, now, GEO, low)
-    expect(tapped).toMatchObject({ state: 'fleeing', eaten: 0, droppings: false, facing: 'right' })
-    const mid = tick(tapped, now + 700)
+    expect(tapped).toMatchObject({ state: 'fleeing', eaten: 0, droppings: false, facing: 'left' })
+    const mid = tick(tapped, now + 200)
     expect(mid.state).toBe('fleeing')
-    expect(xAt(mid, now + 700)).toBeGreaterThan(xAt(tapped, now))
-    expect(xAt(mid, now + 700)).toBeLessThan(GEO.W + 8)
+    expect(xAt(mid, now + 200)).toBeLessThan(xAt(tapped, now))
+    expect(xAt(mid, now + 200)).toBeGreaterThan(-GEO.w - 8)
   })
 
   it('a tap on the droppings (the figure) gives the figure back', () => {
@@ -142,12 +142,12 @@ describe('approaching from every side', () => {
     expect(yAt(walking, walking.t1)).toBeCloseTo(EAT_Y)
   })
 
-  it('a left-side eater runs off the left edge', () => {
+  it('a left-side eater scurries straight on, off the right edge (it faces right while eating)', () => {
     const walking = step(mount(0, GEO, seq(0, 0)), { kind: 'tick' }, 2500, GEO, seq(0.9))
     const { d: chomping, at } = until(walking, 2550, 'chomping')
     const fled = step(chomping, { kind: 'tapDino' }, at + 10, GEO, low)
-    expect(fled.facing).toBe('left')
-    expect(xAt(fled, fled.t1)).toBe(-GEO.w - 8)
+    expect(fled.facing).toBe('right')
+    expect(xAt(fled, fled.t1)).toBe(GEO.W + 8)
   })
 })
 
@@ -187,7 +187,7 @@ describe('a tapped dinosaur scurries', () => {
     const ms = fled.t1 - fled.t0
     const dist = Math.abs(fled.x1 - fled.x0)
     expect(dist / ms).toBeGreaterThanOrEqual(T.RUN_SPEED * 0.99)
-    expect(ms).toBeLessThan(600)
+    expect(ms).toBeLessThanOrEqual(T.RUN_MAX_MS)
   })
 })
 
@@ -203,3 +203,21 @@ describe('idle dinosaurs cost nothing', () => {
     expect(nextTickIn(gone.d, gone.at)).toBeGreaterThan(100_000)
   })
 })
+
+describe('a tap: a straight scurry, no juke', () => {
+  it('runs straight ahead the way it faces, without turning, all the way off that side', () => {
+    // At home in the bottom-right corner, facing left: it crosses the tile leftward and leaves.
+    const home = mount(0, GEO, low)
+    expect(home.facing).toBe('left')
+    const fled = step(home, { kind: 'tapDino' }, 100, GEO, low)
+    expect(fled.facing).toBe('left')
+    expect(fled.x1).toBe(-GEO.w - 8)
+  })
+  it('an eater keeps facing the figure and scurries straight on, never doubling back', () => {
+    const chomping = until(tick(mount(0, GEO, low), 2500), 2550, 'chomping')
+    const fled = step(chomping.d, { kind: 'tapDino' }, chomping.at + 10, GEO, low)
+    expect(fled.facing).toBe(chomping.d.facing)
+    expect(Math.sign(fled.x1 - fled.x0)).toBe(chomping.d.facing === 'left' ? -1 : 1)
+  })
+})
+

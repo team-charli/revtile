@@ -129,11 +129,12 @@ function stay(d: Dino, at: number): Pick<Dino, 'x0' | 'y0' | 'x1' | 'y1' | 't0' 
   return { x0: x, y0: y, x1: x, y1: y, t0: at, t1: at }
 }
 
-/** Runs off the side it ate from (from home, the nearer edge). */
+/** A straight scurry: it runs off the way it already faces, never turning around (owner 2026-12-14:
+ *  a turn-and-hop to the nearer edge read as a juke). */
 function leave(d: Dino, at: number, g: Geometry): Dino {
   const x = xAt(d, at)
   const y = yAt(d, at)
-  const side: Side = d.state === 'chomping' || d.eaten > 0 || d.droppings ? d.side : x + g.w / 2 > g.W / 2 ? 'right' : 'left'
+  const side: Side = d.facing
   const to = side === 'right' ? g.W + 8 : -g.w - 8
   // Always at full running speed (the dashboard's 1.5 s floor turned the phone's short runs from a
   // corner into a stroll; owner 2026-12-14): only a tiny floor so the run is still seen.
