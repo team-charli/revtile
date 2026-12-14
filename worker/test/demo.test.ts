@@ -38,6 +38,17 @@ describe('/demo/pair', () => {
     expect(await listDevices(env.DB)).toHaveLength(2)
   })
 
+  it('answers 429 when the rate limiter says no, and makes no row', async () => {
+    const limited: Env = { ...env, DEMO_PAIRING: '1', DEMO_LIMITER: { limit: async () => ({ success: false }) } }
+    const res = await pair(limited)
+    expect(res.status).toBe(429)
+    expect(await listDevices(env.DB)).toEqual([])
+    const keys: string[] = []
+    const open: Env = { ...env, DEMO_PAIRING: '1', DEMO_LIMITER: { limit: async ({ key }) => { keys.push(key); return { success: true } } } }
+    expect((await pair(open)).status).toBe(200)
+    expect(keys).toHaveLength(1)
+  })
+
   it('the cron sweep removes demo rows idle 30 days and keeps owner devices', async () => {
     const now = Date.now()
     const owner = await createDevice(env.DB, { name: 'owner' }, now - 90 * DAY)

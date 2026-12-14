@@ -22,4 +22,16 @@ describe('parsePairUrl', () => {
     expect(parsePairUrl('not a url')).toBeNull()
     expect(parsePairUrl('')).toBeNull()
   })
+  it('accepts plain http only for a server on this network (localhost, .local, private addresses)', () => {
+    const at = (u: string) => parsePairUrl(`revtile://pair?u=${encodeURIComponent(u)}&t=tok`)
+    expect(at('http://localhost:8787')?.url).toBe('http://localhost:8787')
+    expect(at('http://192.168.1.20:8787')?.url).toBe('http://192.168.1.20:8787')
+    expect(at('http://10.0.0.5')?.url).toBe('http://10.0.0.5')
+    expect(at('http://172.20.1.1')?.url).toBe('http://172.20.1.1')
+    expect(at('http://revtile.local:8787')?.url).toBe('http://revtile.local:8787')
+    expect(at('http://evil.example')).toBeNull()
+    expect(at('http://172.40.1.1')).toBeNull()
+    expect(at('https://evil.example')?.url).toBe('https://evil.example')
+  })
 })
+

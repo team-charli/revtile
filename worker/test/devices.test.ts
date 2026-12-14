@@ -48,7 +48,7 @@ describe('devices', () => {
     expect(await names('renewed', 'production')).toEqual([])
   })
 
-  it('sweepDemo deletes demo rows idle 30 days, then the oldest demo rows over the cap, and never a non-demo row', async () => {
+  it('sweepDemo deletes demo rows idle 30 days, then the least recently seen demo rows over the cap, and never a non-demo row', async () => {
     const owner = await createDevice(env.DB, { name: 'owner' }, T0 - 90 * DAY)
     const stale = await createDevice(env.DB, { name: 'stale', demo: true, includeSandbox: true }, T0 - 40 * DAY)
     const d1 = await createDevice(env.DB, { name: 'd1', demo: true }, T0 - 3 * DAY)
@@ -58,8 +58,9 @@ describe('devices', () => {
     const removed = await sweepDemo(env.DB, T0, { idleDays: 30, cap: 2 })
     expect(removed).toBe(2)
     const left = (await listDevices(env.DB)).map((d) => d.id).sort()
-    expect(left).toEqual([owner.id, d2.id, d3.id].sort())
+    // d1 is the oldest but was seen half a day ago (a reviewer mid-session): d2, idle longest, goes.
+    expect(left).toEqual([owner.id, d1.id, d3.id].sort())
     expect(left).not.toContain(stale.id)
-    expect(left).not.toContain(d1.id)
+    expect(left).not.toContain(d2.id)
   })
 })

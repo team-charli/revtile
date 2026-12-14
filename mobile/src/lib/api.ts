@@ -54,15 +54,43 @@ export interface UserAnswer {
 export type Sleep = (ms: number) => Promise<void>
 const realSleep: Sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 export const RETRY_MS = 300
+/** One attempt's limit. Two attempts at most, so a dead server is reported in about 20 s, not 2 min. */
+export const ATTEMPT_MS = 10_000
 
-async function send(fetcher: typeof fetch, sleep: Sleep, url: string, init: RequestInit): Promise<Response> {
+class Timeout extends Error {}
+
+async function attempt(fetcher: typeof fetch, url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
+  const ctrl = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => { ctrl.abort(); reject(new Timeout()) }, timeoutMs)
+  })
   try {
-    return await fetcher(url, init)
-  } catch {
-    await sleep(RETRY_MS)
-    return fetcher(url, init)
+    return await Promise.race([fetcher(url, { ...init, signal: ctrl.signal }), late])
+  } finally {
+    clearTimeout(timer)
   }
 }
+
+async function send(fetcher: typeof fetch, sleep: Sleep, url: string, init: RequestInit, timeoutMs = ATTEMPT_MS): Promise<Response> {
+  try {
+    return await attempt(fetcher, url, init, timeoutMs)
+  } catch {
+    await sleep(RETRY_MS)
+    try {
+      return await attempt(fetcher, url, init, timeoutMs)
+    } catch (err) {
+      const host = (() => { try { return new URL(url).host } catch { return url } })()
+      throw new Error(err instanceof Timeout ? `${host} did not answer. Check your connection and try again.` : `Could not reach ${host}: ${err instanceof Error ? err.message : String(err)}`)
+    }
+  }
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v)
+}
+const list = <T,>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : [])
+const str = (v: unknown): string | null => (typeof v === 'string' ? v : null)
 
 async function errorOf(res: Response): Promise<string> {
   const text = await res.text()
@@ -80,6 +108,7 @@ export class DeviceApi {
     private readonly server: { url: string; token: string },
     private readonly fetcher: typeof fetch = fetch,
     private readonly sleep: Sleep = realSleep,
+    private readonly timeoutMs: number = ATTEMPT_MS,
   ) {}
 
   private async call(method: string, path: string, body?: unknown): Promise<Response> {
@@ -89,25 +118,37 @@ export class DeviceApi {
       headers['Content-Type'] = 'application/json'
       init.body = JSON.stringify(body)
     }
-    const res = await send(this.fetcher, this.sleep, `${this.server.url}${path}`, init)
+    const res = await send(this.fetcher, this.sleep, `${this.server.url}${path}`, init, this.timeoutMs)
     if (res.status === 401) throw new Unpaired('this phone is no longer paired with that RevTile')
     if (!res.ok) throw new Error(await errorOf(res))
     return res
   }
 
   async status(environment: Environment): Promise<Status> {
-    return (await (await this.call('GET', `/device/status?environment=${environment}`)).json()) as Status
+    const body: unknown = await (await this.call('GET', `/device/status?environment=${environment}`)).json()
+    const o = isRecord(body) ? body : {}
+    const booked = isRecord(o.booked) ? o.booked : {}
+    return { ...o, booked: { h24: list<Booked>(booked.h24), d30: list<Booked>(booked.d30) } }
   }
 
   async events(before?: string, limit = 50): Promise<{ items: FeedEvent[]; nextBefore: string | null }> {
     const q = new URLSearchParams({ limit: String(limit) })
     if (before) q.set('before', before)
     const query = q.toString().replace(/\+/g, '%20')
-    return (await (await this.call('GET', `/device/events?${query}`)).json()) as { items: FeedEvent[]; nextBefore: string | null }
+    const body: unknown = await (await this.call('GET', `/device/events?${query}`)).json()
+    const o = isRecord(body) ? body : {}
+    return { items: list<FeedEvent>(o.items), nextBefore: str(o.nextBefore) }
   }
 
   async user(userId: string): Promise<UserAnswer> {
-    return (await (await this.call('GET', `/device/users/${encodeURIComponent(userId)}`)).json()) as UserAnswer
+    const body: unknown = await (await this.call('GET', `/device/users/${encodeURIComponent(userId)}`)).json()
+    const o = isRecord(body) ? body : {}
+    const e = isRecord(o.entitlement) ? o.entitlement : {}
+    return {
+      entitlement: { paying: e.paying === true, store: str(e.store), productId: str(e.productId), until: str(e.until) },
+      subscriptions: list<UserAnswer['subscriptions'][number]>(o.subscriptions),
+      events: list<FeedEvent>(o.events),
+    }
   }
 
   async setPush(p: { pushToken: string | null; notifyTypes: readonly EventType[]; includeSandbox: boolean }): Promise<void> {
@@ -127,6 +168,7 @@ export class DeviceApi {
 export async function demoPair(serverUrl: string, fetcher: typeof fetch = fetch, sleep: Sleep = realSleep): Promise<{ url: string; token: string; name: string }> {
   const base = serverUrl.replace(/\/+$/, '')
   const res = await send(fetcher, sleep, `${base}/demo/pair`, { method: 'POST', headers: { Accept: 'application/json' } })
+  if (res.status === 429) throw new Error('The demo is busy right now. Try again in a minute.')
   if (!res.ok) throw new Error(await errorOf(res))
   const body = (await res.json()) as { token?: unknown; name?: unknown; url?: unknown }
   if (typeof body.token !== 'string' || !body.token) throw new Error('the demo server answered without a token')

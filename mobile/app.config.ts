@@ -42,9 +42,24 @@ export default (): ExpoConfig => ({
     privacyManifests: {
       NSPrivacyTracking: false,
       NSPrivacyTrackingDomains: [],
-      NSPrivacyCollectedDataTypes: [],
+      // The push token (via Expo, and kept by the demo server for demo pairings): a device id,
+      // not linked to the person, never used for tracking, only to deliver notifications.
+      NSPrivacyCollectedDataTypes: [
+        {
+          NSPrivacyCollectedDataType: 'NSPrivacyCollectedDataTypeDeviceID',
+          NSPrivacyCollectedDataTypeLinked: false,
+          NSPrivacyCollectedDataTypeTracking: false,
+          NSPrivacyCollectedDataTypePurposes: ['NSPrivacyCollectedDataTypePurposeAppFunctionality'],
+        },
+      ],
+      // Every required-reason category the app and its prebuilt Expo modules use, declared here
+      // so the app's manifest never depends on pod-install aggregation (ExpoFileSystem ships
+      // prebuilt and its own manifest is not merged).
       NSPrivacyAccessedAPITypes: [
         { NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategoryUserDefaults', NSPrivacyAccessedAPITypeReasons: ['CA92.1'] },
+        { NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategoryFileTimestamp', NSPrivacyAccessedAPITypeReasons: ['C617.1', '0A2A.1', '3B52.1'] },
+        { NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategoryDiskSpace', NSPrivacyAccessedAPITypeReasons: ['E174.1', '85F4.1'] },
+        { NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategorySystemBootTime', NSPrivacyAccessedAPITypeReasons: ['35F9.1'] },
       ],
     },
   },
@@ -61,7 +76,7 @@ export default (): ExpoConfig => ({
   },
   plugins: [
     'expo-router',
-    'expo-secure-store',
+    ['expo-secure-store', { faceIDPermission: false }],
     'expo-font',
     ['expo-camera', { cameraPermission: CAMERA_WHY, microphonePermission: false, recordAudioAndroid: false }],
     ['expo-notifications', { icon: './assets/notification-icon.png', color: '#2bff3c' }],

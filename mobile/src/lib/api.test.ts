@@ -55,7 +55,34 @@ describe('DeviceApi', () => {
   })
 })
 
+describe('DeviceApi: timeouts and odd answers', () => {
+  it('gives up on an attempt that hangs, retries once, then says so plainly', async () => {
+    const hang = fake(() => new Promise<Response>(() => {}))
+    const api = new DeviceApi(server, hang.fetcher, noWait, 20)
+    await expect(api.status('production')).rejects.toThrow(/did not answer/)
+    expect(hang.seen).toHaveLength(2)
+  })
+
+  it('fills missing lists in a user answer and a status answer, so screens never read undefined', async () => {
+    const f = fake((url) => url.includes('/users/') ? Response.json({ entitlement: { paying: false } }) : Response.json({ paying: 2, booked: { h24: 'nope' } }))
+    const api = new DeviceApi(server, f.fetcher, noWait)
+    const u = await api.user('x')
+    expect(u.subscriptions).toEqual([])
+    expect(u.events).toEqual([])
+    expect(u.entitlement).toMatchObject({ paying: false, store: null, productId: null, until: null })
+    const s = await api.status('production')
+    expect(s.booked).toEqual({ h24: [], d30: [] })
+    const feed = fake(() => Response.json({ nope: true }))
+    expect(await new DeviceApi(server, feed.fetcher, noWait).events()).toEqual({ items: [], nextBefore: null })
+  })
+})
+
 describe('demoPair', () => {
+  it('says the demo is busy on a 429', async () => {
+    const f = fake(() => new Response('{"error":"slow down"}', { status: 429 }))
+    await expect(demoPair('https://proof.example', f.fetcher, noWait)).rejects.toThrow(/busy/)
+  })
+
   it('posts to /demo/pair and returns a server entry, retrying once on a dropped connection', async () => {
     const f = fake((_u, n) => { if (n === 1) throw new TypeError('lost'); return Response.json({ token: 'demo-tok', name: 'RevTile demo', url: 'https://proof.example' }) })
     expect(await demoPair('https://proof.example/', f.fetcher, noWait)).toEqual({ url: 'https://proof.example', token: 'demo-tok', name: 'RevTile demo' })

@@ -5,6 +5,7 @@
  * label never change. A whole figure eaten leaves droppings, and a tap on them or the figure
  * gives it back. A tap on the dinosaur chases it off.
  */
+import { useIsFocused } from 'expo-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { type LayoutChangeEvent, Pressable, StyleSheet, Text, View } from 'react-native'
 import { SPRITES, T, type DinoKind } from '../art/sprites.generated'
@@ -27,6 +28,8 @@ export function ChompTile({ label, value, others = [], kind }: Props) {
   const [fig, setFig] = useState<{ x: number; y: number; w: number; h: number } | null>(null)
   const [now, setNow] = useState(() => Date.now())
   const dino = useRef<Dino | null>(null)
+  // The tick stops while another screen covers Home; the brain catches up from the clock on return.
+  const focused = useIsFocused()
   const sprite = SPRITES[kind]
   const size = useMemo(() => (sprite ? sizeOf(sprite) : { w: 0, h: 0 }), [sprite])
   const dw = size.w * PX
@@ -35,7 +38,7 @@ export function ChompTile({ label, value, others = [], kind }: Props) {
   const geo: Geometry | null = tile && fig ? { W: tile.w, w: dw, figureLeft: fig.x, figureRight: fig.x + fig.w } : null
 
   useEffect(() => {
-    if (!geo) return
+    if (!geo || !focused) return
     if (!dino.current) dino.current = mount(Date.now(), geo, Math.random)
     const id = setInterval(() => {
       const t = Date.now()
@@ -43,7 +46,7 @@ export function ChompTile({ label, value, others = [], kind }: Props) {
       setNow(t)
     }, TICK_MS)
     return () => clearInterval(id)
-  }, [geo?.W, geo?.figureLeft, geo?.figureRight, geo?.w])
+  }, [geo?.W, geo?.figureLeft, geo?.figureRight, geo?.w, focused])
 
   const tap = (kindOf: 'tapDino' | 'tapFigure') => {
     if (!geo || !dino.current) return
@@ -76,6 +79,7 @@ export function ChompTile({ label, value, others = [], kind }: Props) {
           {d?.droppings ? (
             <Pressable style={styles.poop} onPress={() => tap('tapFigure')} accessibilityLabel={`A dinosaur ate the ${label.toLowerCase()}. Tap to get it back.`}>
               <Sprite name="poop" px={PX} />
+              <Text style={styles.hint}>tap to get it back</Text>
             </Pressable>
           ) : null}
         </View>
@@ -102,7 +106,8 @@ const styles = StyleSheet.create({
   figureRow: { flexDirection: 'row', marginTop: 6 },
   figure: theme.big,
   cover: { position: 'absolute', right: 0, top: 0, bottom: 0, backgroundColor: theme.colors.card },
-  poop: { position: 'absolute', alignSelf: 'center', top: 4 },
+  poop: { position: 'absolute', alignSelf: 'center', top: 4, alignItems: 'center' },
+  hint: { color: theme.colors.green, fontFamily: theme.font, fontSize: 10, marginTop: 2 },
   others: { ...theme.small, marginTop: 4 },
   dino: { position: 'absolute' },
 })

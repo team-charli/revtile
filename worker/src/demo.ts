@@ -19,6 +19,11 @@ export function demoRoutes(opts: AppOptions = {}): Hono<{ Bindings: Env }> {
   const now = opts.now ?? Date.now
   app.post('/pair', async (c) => {
     if (c.env.DEMO_PAIRING !== '1') return c.notFound()
+    if (c.env.DEMO_LIMITER) {
+      const key = c.req.header('CF-Connecting-IP') ?? 'unknown'
+      const { success } = await c.env.DEMO_LIMITER.limit({ key })
+      if (!success) return c.json({ error: 'too many demo pairings from this network; try again in a minute' }, 429)
+    }
     const name = 'RevTile demo'
     const { token } = await createDevice(c.env.DB, { name, demo: true, includeSandbox: true }, now())
     await sweepDemo(c.env.DB, now(), { idleDays: DEMO_IDLE_DAYS, cap: DEMO_CAP })

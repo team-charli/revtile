@@ -149,7 +149,8 @@ export async function recordPushResult(
   await db.prepare(`UPDATE devices SET last_push_error = ?${clear} WHERE id = ?`).bind(r.error, id).run()
 }
 
-/** Removes demo devices idle longer than idleDays, then the oldest demo devices past the cap. Never an owner's device. */
+/** Removes demo devices idle longer than idleDays, then the least recently seen demo devices past
+ *  the cap (so a reviewer in the middle of a session is the last to go). Never an owner's device. */
 export async function sweepDemo(db: D1Database, now: number, o: { idleDays: number; cap: number }): Promise<number> {
   const cutoff = isoUtc(now - o.idleDays * 86_400_000)
   const idle = await db
@@ -159,7 +160,7 @@ export async function sweepDemo(db: D1Database, now: number, o: { idleDays: numb
   const over = await db
     .prepare(
       `DELETE FROM devices WHERE demo = 1 AND id IN (
-         SELECT id FROM devices WHERE demo = 1 ORDER BY created_at DESC, id DESC LIMIT -1 OFFSET ?
+         SELECT id FROM devices WHERE demo = 1 ORDER BY COALESCE(last_seen_at, created_at) DESC, id DESC LIMIT -1 OFFSET ?
        )`,
     )
     .bind(o.cap)

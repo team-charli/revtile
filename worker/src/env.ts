@@ -14,6 +14,9 @@ export interface Env {
   RENEWAL_LAG_HOURS?: string
   /** `1` on the proof server only: POST /demo/pair hands each install its own sandbox demo device. */
   DEMO_PAIRING?: string
+  /** Cloudflare's rate-limiting binding on the proof server: /demo/pair calls per network address.
+   *  Nothing is stored by RevTile. Absent (Triceratops, or not configured): no limit. */
+  DEMO_LIMITER?: { limit(o: { key: string }): Promise<{ success: boolean }> }
   POSTHOG_HOST?: string
   POSTHOG_PROJECT_API_KEY?: string
   APPLE_BUNDLE_ID?: string
