@@ -1,0 +1,385 @@
+<meta name="dash-one-writer">
+<meta name="dash-form" content="dashboard">
+<style>
+  /* RevTile: neon cartoon dinosaurs on a night sky, like children's dino pajamas. Layout: a
+     title; three stacked hero cells filling the first screen (new subscribers in the last 5,
+     12, 24 h; paying, by store; trials in flight); then the window control, money tiles, one
+     chart card with two panels, closed sections and the definitions. Every style sits on an
+     rt- class; the numbers keep tabular figures at full contrast. */
+  .rt {
+    --rt-magenta: #ff2bd6; --rt-green: #a6ff00; --rt-cyan: #22e4ff; --rt-orange: #ff8a1f;
+    --rt-ink: #fbf7ff; --rt-soft: #c9bfe6; --rt-night: #07040f; --rt-panel: rgba(22, 12, 44, .86);
+    --rt-line: rgba(255, 255, 255, .14); --rt-muted-bar: rgba(255, 43, 214, .35); --rt-bad: #ff5a7a;
+    --rt-round: ui-rounded, "SF Pro Rounded", "Nunito", "Varela Round", "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif;
+    container-type: inline-size;
+    position: relative; display: grid; gap: 20px; padding: 22px clamp(12px, 3cqi, 28px) 28px;
+    color: var(--rt-ink); font-family: var(--rt-round); border-radius: 22px; overflow: hidden;
+    background-color: var(--rt-night);
+    background-image:
+      radial-gradient(1.5px 1.5px at 12% 8%, #fff 60%, transparent 61%),
+      radial-gradient(1px 1px at 33% 21%, #fff 60%, transparent 61%),
+      radial-gradient(2px 2px at 71% 6%, #ffe9ff 60%, transparent 61%),
+      radial-gradient(1px 1px at 88% 17%, #fff 60%, transparent 61%),
+      radial-gradient(1.5px 1.5px at 56% 13%, #e6fbff 60%, transparent 61%),
+      radial-gradient(1px 1px at 5% 31%, #fff 60%, transparent 61%),
+      radial-gradient(1px 1px at 94% 39%, #fff 60%, transparent 61%),
+      radial-gradient(1.5px 1.5px at 22% 47%, #fff 60%, transparent 61%),
+      radial-gradient(1px 1px at 63% 58%, #fff 60%, transparent 61%),
+      radial-gradient(1px 1px at 81% 71%, #fff 60%, transparent 61%),
+      radial-gradient(1.5px 1.5px at 9% 83%, #fff 60%, transparent 61%),
+      radial-gradient(1px 1px at 44% 92%, #fff 60%, transparent 61%),
+      radial-gradient(60% 40% at 85% 0%, rgba(255, 43, 214, .22), transparent 70%),
+      radial-gradient(50% 35% at 0% 30%, rgba(34, 228, 255, .14), transparent 70%),
+      radial-gradient(70% 40% at 50% 100%, rgba(166, 255, 0, .10), transparent 70%),
+      linear-gradient(180deg, #0d0620 0%, #07040f 55%, #050210 100%);
+    background-size: 100% 900px, 100% 900px, 100% 900px, 100% 900px, 100% 900px, 100% 900px, 100% 900px, 100% 900px, 100% 900px, 100% 900px, 100% 900px, 100% 900px, 100% 100%, 100% 100%, 100% 100%, 100% 100%;
+    background-repeat: repeat-y, repeat-y, repeat-y, repeat-y, repeat-y, repeat-y, repeat-y, repeat-y, repeat-y, repeat-y, repeat-y, repeat-y, no-repeat, no-repeat, no-repeat, no-repeat;
+  }
+  .rt [hidden] { display: none !important; }
+  .rt .rt-num { font-variant-numeric: tabular-nums lining-nums; }
+
+  .rt-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 18px; }
+  .rt-brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .rt-title { margin: 0; font-family: var(--rt-round); font-weight: 900; font-size: clamp(30px, 7cqi, 52px); letter-spacing: .01em; line-height: 1; color: #fff;
+    text-shadow: 0 0 6px var(--rt-magenta), 0 0 18px var(--rt-magenta), 3px 3px 0 #5a0a4c; }
+  .rt-title .rt-tile-word { color: var(--rt-green); text-shadow: 0 0 6px var(--rt-green), 0 0 18px rgba(166, 255, 0, .7), 3px 3px 0 #2b4300; }
+  .rt-tagline { margin: 4px 0 0; font-size: 14px; font-weight: 800; color: var(--rt-cyan); text-shadow: 0 0 10px rgba(34, 228, 255, .6); }
+  .rt-asof { margin: 0; font-size: 13px; color: var(--rt-soft); }
+  .rt-asof b { color: var(--rt-ink); font-weight: 800; }
+  .rt-alert { margin: 0; flex-basis: 100%; display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: var(--rt-orange); }
+  .rt-alert::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--rt-orange); box-shadow: 0 0 8px var(--rt-orange); }
+
+  .rt-hero { display: grid; gap: 16px; }
+  @container (min-width: 700px) { .rt-hero { min-height: 68vh; grid-template-rows: repeat(3, 1fr); } }
+  .rt-cell { position: relative; background: var(--rt-panel); border: 3px solid var(--rt-magenta); border-radius: 26px; padding: 18px 22px; display: grid; gap: 10px; align-content: center; min-width: 0;
+    box-shadow: 0 0 0 2px rgba(255, 43, 214, .25), 0 0 26px rgba(255, 43, 214, .35), inset 0 0 30px rgba(255, 43, 214, .12); }
+  .rt-cell.rt-c-green { border-color: var(--rt-green); box-shadow: 0 0 0 2px rgba(166, 255, 0, .2), 0 0 26px rgba(166, 255, 0, .3), inset 0 0 30px rgba(166, 255, 0, .08); }
+  .rt-cell.rt-c-cyan { border-color: var(--rt-cyan); box-shadow: 0 0 0 2px rgba(34, 228, 255, .2), 0 0 26px rgba(34, 228, 255, .3), inset 0 0 30px rgba(34, 228, 255, .08); }
+  .rt-h3 { margin: 0; font-family: var(--rt-round); font-size: clamp(18px, 3.6cqi, 26px); font-weight: 900; color: #fff; letter-spacing: .02em; }
+  .rt-c-pink .rt-h3 { text-shadow: 0 0 12px var(--rt-magenta); }
+  .rt-c-green .rt-h3 { text-shadow: 0 0 12px var(--rt-green); }
+  .rt-c-cyan .rt-h3 { text-shadow: 0 0 12px var(--rt-cyan); }
+  .rt-big { font-family: var(--rt-round); font-weight: 900; font-size: clamp(42px, 12cqi, 96px); line-height: 1; min-height: 1em; color: #fff; font-variant-numeric: tabular-nums lining-nums; }
+  .rt-c-pink .rt-big { text-shadow: 0 0 14px rgba(255, 43, 214, .9), 0 0 32px rgba(255, 43, 214, .5); }
+  .rt-c-green .rt-big { text-shadow: 0 0 14px rgba(166, 255, 0, .8), 0 0 32px rgba(166, 255, 0, .4); }
+  .rt-c-cyan .rt-big { text-shadow: 0 0 14px rgba(34, 228, 255, .85), 0 0 32px rgba(34, 228, 255, .45); }
+  .rt-hours { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; position: relative; z-index: 1; }
+  .rt-hour { border-left: 3px dotted rgba(255, 43, 214, .55); padding-left: 14px; display: grid; gap: 6px; align-content: start; min-width: 0; }
+  .rt-hour:first-child { border-left: 0; padding-left: 0; }
+  .rt-k { font-size: 13px; font-weight: 800; color: var(--rt-soft); text-transform: uppercase; letter-spacing: .08em; }
+  .rt-row { display: grid; grid-template-columns: 1fr auto; gap: 20px; align-items: center; position: relative; z-index: 1; }
+  .rt-aside { display: flex; flex-wrap: wrap; gap: 20px; text-align: right; }
+  .rt-aside > div { display: grid; gap: 2px; }
+  .rt-v { font-size: clamp(24px, 4.6cqi, 34px); font-weight: 900; line-height: 1.05; color: #fff; font-variant-numeric: tabular-nums lining-nums; }
+  .rt-line { font-size: 14px; color: var(--rt-soft); position: relative; z-index: 1; }
+  .rt-line b { color: #fff; font-weight: 900; font-variant-numeric: tabular-nums; }
+  .rt .rt-up { color: var(--rt-green); }
+  .rt .rt-down { color: var(--rt-bad); }
+  .rt-line b.rt-bad { color: var(--rt-bad); }
+  .rt-trex { position: absolute; right: 8px; bottom: -6px; width: clamp(96px, 22cqi, 190px); height: auto; opacity: .95; pointer-events: none;
+    filter: drop-shadow(0 0 6px rgba(255, 43, 214, .8)) drop-shadow(0 0 16px rgba(166, 255, 0, .35)); }
+  @container (min-width: 520px) { .rt-c-pink .rt-hours { padding-right: clamp(80px, 18cqi, 180px); } }
+  @container (max-width: 519px) { .rt-trex { width: 84px; right: 4px; bottom: auto; top: 6px; opacity: .8; } }
+
+  .rt-window { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 14px; color: var(--rt-soft); padding-top: 16px; border-top: 3px dashed rgba(34, 228, 255, .35); }
+  .rt-window .rt-wt { color: #fff; font-weight: 900; font-size: 18px; text-shadow: 0 0 10px var(--rt-cyan); }
+  .rt-window b { color: #fff; font-weight: 800; }
+  .rt-win { display: inline-flex; border: 2px solid var(--rt-cyan); border-radius: 999px; overflow: hidden; box-shadow: 0 0 12px rgba(34, 228, 255, .35); }
+  .rt-win button { font: inherit; font-weight: 800; font-size: 14px; color: var(--rt-ink); background: transparent; border: 0; border-left: 2px solid rgba(34, 228, 255, .45); padding: 6px 14px; cursor: pointer; }
+  .rt-win button:first-child { border-left: 0; }
+  .rt-win button[aria-pressed=true] { background: var(--rt-cyan); color: #04121a; }
+
+  .rt-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 14px; }
+  .rt-tile { background: var(--rt-panel); border: 2px solid var(--rt-line); border-radius: 20px; padding: 14px 16px; display: grid; gap: 6px; align-content: start; min-width: 0; box-shadow: 0 6px 0 rgba(0, 0, 0, .45); }
+  .rt-tile:nth-child(5n+1) { border-color: var(--rt-magenta); }
+  .rt-tile:nth-child(5n+2) { border-color: var(--rt-green); }
+  .rt-tile:nth-child(5n+3) { border-color: var(--rt-cyan); }
+  .rt-tile:nth-child(5n+4) { border-color: var(--rt-orange); }
+  .rt-tile:nth-child(5n+5) { border-color: var(--rt-magenta); }
+  .rt-tile .rt-h3 { font-size: 15px; text-transform: uppercase; letter-spacing: .07em; color: var(--rt-soft); text-shadow: none; }
+  .rt-kpi { font-family: var(--rt-round); font-weight: 900; font-size: clamp(28px, 5.2cqi, 40px); line-height: 1.05; min-height: 1.05em; color: #fff; font-variant-numeric: tabular-nums lining-nums; }
+  .rt-bar { height: 8px; border-radius: 99px; background: rgba(255, 255, 255, .1); overflow: hidden; margin-top: 4px; }
+  .rt-bar i { display: block; height: 100%; width: 0; border-radius: 99px; background: var(--rt-green); box-shadow: 0 0 10px var(--rt-green); }
+
+  .rt-card { position: relative; background: var(--rt-panel); border: 3px solid var(--rt-orange); border-radius: 24px; padding: 18px; display: grid; gap: 8px; align-content: start; min-width: 0;
+    box-shadow: 0 0 24px rgba(255, 138, 31, .28), inset 0 0 24px rgba(255, 138, 31, .07); }
+  .rt-h2 { margin: 0; font-family: var(--rt-round); font-size: clamp(19px, 3.4cqi, 24px); font-weight: 900; color: #fff; text-shadow: 0 0 12px var(--rt-orange); }
+  .rt-note { margin: 0; font-size: 13px; color: var(--rt-soft); }
+  .rt-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--rt-soft); margin: 0; padding: 0; list-style: none; }
+  .rt-legend i { display: inline-block; width: 12px; height: 12px; border-radius: 4px; margin-right: .4em; vertical-align: -1px; }
+  .rt-legend i.rt-key-line { height: 3px; vertical-align: 3px; }
+  .rt-chart { position: relative; min-height: 380px; display: grid; gap: 12px; }
+  .rt-chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .rt-chart text { font-family: var(--rt-round); font-size: 12px; font-weight: 700; fill: var(--rt-soft); }
+  .rt-chart .rt-panel { position: relative; min-height: 180px; }
+  .rt-chart .rt-grid { stroke: rgba(255, 255, 255, .09); stroke-width: 1; }
+  .rt-chart .rt-axis { stroke: rgba(255, 255, 255, .35); stroke-width: 1; }
+  .rt-chart .rt-shade { fill: rgba(34, 228, 255, .08); }
+  .rt-chart .rt-glow-line { filter: drop-shadow(0 0 4px currentColor); }
+  .rt-chart .rt-bar-sticker { opacity: .5; }
+  .rt-chart .rt-bar-open { opacity: .3; stroke: var(--rt-magenta); stroke-dasharray: 3 3; }
+  .rt-empty { margin: 0; padding: 60px 0; text-align: center; color: var(--rt-orange); font-weight: 800; }
+  .rt-tip { position: absolute; pointer-events: none; background: #160a2c; border: 2px solid var(--rt-cyan); border-radius: 12px; box-shadow: 0 0 16px rgba(34, 228, 255, .4); padding: 6px 10px; font-size: 13px; white-space: nowrap; display: grid; gap: 2px; color: var(--rt-ink); z-index: 2; }
+  .rt-tip .rt-tip-head { color: var(--rt-soft); font-weight: 800; }
+  .rt-tip .rt-tip-row { display: flex; gap: .75em; justify-content: space-between; align-items: center; }
+  .rt-tip .rt-tip-row i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: .4em; vertical-align: middle; }
+  .rt-tip .rt-tip-row b { font-weight: 900; font-variant-numeric: tabular-nums; }
+
+  .rt-sect { position: relative; background: var(--rt-panel); border: 2px solid var(--rt-line); border-radius: 20px; padding: 14px 18px; }
+  .rt-sect[open] { border-color: var(--rt-cyan); box-shadow: 0 0 18px rgba(34, 228, 255, .22); }
+  .rt-sect > summary { cursor: pointer; font-family: var(--rt-round); font-size: 19px; font-weight: 900; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding-right: 66px; min-height: 44px; }
+  .rt-sect > summary .rt-sum { font-size: 14px; font-weight: 700; color: var(--rt-soft); font-variant-numeric: tabular-nums; }
+  .rt-sect > :not(summary) { margin-top: 14px; }
+  .rt-sticker { position: absolute; top: -10px; right: 10px; width: 64px; height: 64px; margin: 0; pointer-events: none; transform: rotate(8deg); filter: drop-shadow(0 0 6px rgba(34, 228, 255, .7)); }
+  .rt-sticker.rt-tilt { transform: rotate(-9deg); filter: drop-shadow(0 0 6px rgba(255, 138, 31, .8)); }
+  .rt-box { overflow: auto; max-height: 30rem; }
+  .rt-table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums lining-nums; }
+  .rt-table th, .rt-table td { text-align: right; padding: 7px 9px; border-bottom: 1px solid var(--rt-line); white-space: nowrap; color: var(--rt-ink); }
+  .rt-table th:first-child, .rt-table td:first-child { text-align: left; }
+  .rt-table th { color: var(--rt-cyan); font-weight: 900; position: sticky; top: 0; background: #12082a; }
+  .rt-table tbody tr:last-child td { border-bottom: 0; }
+  .rt-table td.rt-dim, .rt-table .rt-dim { color: var(--rt-soft); }
+  .rt-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: 14px; }
+  .rt-facts > div { display: grid; gap: 2px; }
+  .rt-defs { font-size: 14px; color: var(--rt-soft); max-width: 92ch; }
+  .rt-defs > summary { cursor: pointer; font-weight: 900; color: #fff; font-size: 17px; }
+  .rt-defs dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 12px 0 0; }
+  .rt-defs dt { color: var(--rt-green); font-weight: 800; }
+  .rt-defs dd { margin: 0; line-height: 1.45; }
+  .rt-foot { margin: 0; text-align: center; font-size: 13px; font-weight: 800; color: var(--rt-magenta); text-shadow: 0 0 8px rgba(255, 43, 214, .6); }
+  .rt [data-dash-source-state=refreshing] { opacity: .55; }
+  @media (prefers-reduced-motion: no-preference) {
+    .rt-trex { animation: rt-bob 3.2s ease-in-out infinite; }
+    @keyframes rt-bob { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-5px) rotate(-1.5deg); } }
+  }
+  @container (max-width: 760px) { .rt-narrow-hide { display: none; } .rt-row { grid-template-columns: 1fr; } .rt-aside { text-align: left; } .rt-defs dl { grid-template-columns: 1fr; } }
+  @container (max-width: 460px) { .rt-hours { gap: 8px; } .rt-hour { padding-left: 8px; } .rt-big { font-size: clamp(34px, 13cqi, 60px); } .rt-cell { padding: 16px; } }
+</style>
+
+<div class="rt">
+  <header class="rt-head" id="overview">
+    <div class="rt-brand">
+      <div>
+        <h1 class="rt-title">Rev<span class="rt-tile-word">Tile</span></h1>
+        <p class="rt-tagline">Only dinosaurs stand between you and your money.</p>
+      </div>
+    </div>
+    <p class="rt-asof">as of <b data-draw="as-of" data-source="live" data-field="now_utc" data-row="0">—</b></p>
+    <p class="rt-alert" id="failed" hidden>A D1 source did not answer for part of the page; what loaded is shown.</p>
+    <p class="rt-alert" id="truncated" hidden>A list was cut at 5,000 rows, so the oldest rows are missing from the counts below the fold.</p>
+  </header>
+
+  <section class="rt-hero" id="hero">
+    <article class="rt-cell rt-c-pink" id="new-subscribers" data-embeddable>
+      <h3 class="rt-h3">New subscribers</h3>
+      <div class="rt-hours">
+        <div class="rt-hour">
+          <div class="rt-k">last 5 h</div>
+          <div class="rt-big dash-skeleton" data-draw="tile" data-source="live" data-field="new_5h" data-row="0" data-format="int">—</div>
+          <div class="rt-line" data-draw="stores" data-source="hero_words" data-field="stores_5h">—</div>
+        </div>
+        <div class="rt-hour">
+          <div class="rt-k">last 12 h</div>
+          <div class="rt-big dash-skeleton" data-draw="tile" data-source="live" data-field="new_12h" data-row="0" data-format="int">—</div>
+          <div class="rt-line" data-draw="stores" data-source="hero_words" data-field="stores_12h">—</div>
+        </div>
+        <div class="rt-hour">
+          <div class="rt-k">last 24 h</div>
+          <div class="rt-big dash-skeleton" data-draw="tile" data-source="live" data-field="new_24h" data-row="0" data-format="int">—</div>
+          <div class="rt-line"><b data-draw="delta" data-source="hero_words" data-field="new_24h_delta" data-row="0">—</b> vs the day before · <span data-draw="stores" data-source="hero_words" data-field="stores_24h">—</span></div>
+        </div>
+      </div>
+      <svg class="rt-trex" viewBox="0 0 220 170" aria-hidden="true">
+        <path d="M70 112 C40 112 18 104 4 84 C24 96 44 98 62 94 Z" fill="#2a0d44" stroke="#ff2bd6" stroke-width="5" stroke-linejoin="round"/>
+        <ellipse cx="98" cy="106" rx="50" ry="40" fill="#2a0d44" stroke="#ff2bd6" stroke-width="5"/>
+        <path d="M84 132 v26 h22 v-10" fill="#2a0d44" stroke="#ff2bd6" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M112 134 v24 h22 v-10" fill="#2a0d44" stroke="#ff2bd6" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect x="112" y="22" width="92" height="64" rx="30" fill="#2a0d44" stroke="#ff2bd6" stroke-width="5"/>
+        <path d="M128 68 Q160 86 196 64" fill="none" stroke="#a6ff00" stroke-width="5" stroke-linecap="round"/>
+        <path d="M150 74 l4 7 l4 -6 M168 75 l4 7 l4 -7" fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round"/>
+        <circle cx="164" cy="44" r="13" fill="#fff"/>
+        <circle cx="168" cy="46" r="7" fill="#07040f"/>
+        <circle cx="171" cy="42" r="2.5" fill="#fff"/>
+        <circle cx="196" cy="40" r="3" fill="#ff2bd6"/>
+        <path d="M134 98 q14 -2 16 10 M140 104 l6 6" fill="none" stroke="#ff2bd6" stroke-width="5" stroke-linecap="round"/>
+        <path d="M60 78 l8 -16 l8 14 l10 -18 l8 16 l10 -16 l8 16" fill="#ff8a1f" stroke="#ff8a1f" stroke-width="3" stroke-linejoin="round"/>
+        <circle cx="86" cy="104" r="7" fill="#a6ff00"/><circle cx="106" cy="120" r="5" fill="#22e4ff"/><circle cx="72" cy="122" r="4" fill="#a6ff00"/><circle cx="118" cy="96" r="4" fill="#22e4ff"/>
+        <path d="M196 12 l3 7 l7 1 l-5 5 l1 7 l-6 -3 l-6 3 l1 -7 l-5 -5 l7 -1 z" fill="#a6ff00"/>
+      </svg>
+    </article>
+    <article class="rt-cell rt-c-green" id="paying" data-embeddable>
+      <h3 class="rt-h3">Paying, by store</h3>
+      <div class="rt-row">
+        <div>
+          <div class="rt-big dash-skeleton" data-draw="tile" data-source="live" data-field="paying" data-row="0" data-format="int">—</div>
+          <div class="rt-line"><b data-draw="tile" data-source="live" data-field="new_28d" data-row="0" data-format="plus">—</b> new · <b data-draw="tile" data-source="live" data-field="ended_28d" data-row="0" data-format="minus">—</b> ended in the last 28 days</div>
+          <div class="rt-line"><b data-draw="tile" data-source="live" data-field="unattributed" data-row="0" data-format="int">—</b> unattributed · <b data-draw="tile" data-source="live" data-field="wont_renew" data-row="0" data-format="int">—</b> set not to renew · <b data-draw="tile" data-source="live" data-field="grace" data-row="0" data-format="int">—</b> in grace · <b class="rt-bad" data-draw="tile" data-source="live" data-field="past_due" data-row="0" data-format="int">—</b> past due</div>
+        </div>
+        <div class="rt-aside">
+          <div><div class="rt-k">App Store</div><div class="rt-v" data-draw="tile" data-source="live" data-field="paying_apple" data-row="0" data-format="int">—</div></div>
+          <div><div class="rt-k">Play</div><div class="rt-v" data-draw="tile" data-source="live" data-field="paying_play" data-row="0" data-format="int">—</div></div>
+          <div><div class="rt-k">Stripe</div><div class="rt-v" data-draw="tile" data-source="live" data-field="paying_stripe" data-row="0" data-format="int">—</div></div>
+        </div>
+      </div>
+    </article>
+    <article class="rt-cell rt-c-cyan" id="trials" data-embeddable>
+      <h3 class="rt-h3">Trials in flight</h3>
+      <div class="rt-row">
+        <div>
+          <div class="rt-big dash-skeleton" data-draw="tile" data-source="live" data-field="trials_active" data-row="0" data-format="int">—</div>
+          <div class="rt-line"><b data-draw="tile" data-source="live" data-field="trials_started_today" data-row="0" data-format="int">—</b> started today</div>
+        </div>
+        <div class="rt-aside">
+          <div><div class="rt-k">End this week</div><div class="rt-v" data-draw="tile" data-source="live" data-field="trials_end_7d" data-row="0" data-format="int">—</div></div>
+          <div><div class="rt-k">Set not to renew</div><div class="rt-v" data-draw="tile" data-source="live" data-field="trials_wont_renew" data-row="0" data-format="int">—</div></div>
+          <div><div class="rt-k">Went on to pay, 28 d</div><div class="rt-v" data-draw="tile" data-source="hero_words" data-field="conversion_28d" data-row="0" data-format="pct">—</div></div>
+        </div>
+      </div>
+    </article>
+  </section>
+
+  <div class="rt-window" id="window">
+    <span class="rt-wt">The window</span>
+    <span class="rt-win" role="group" aria-label="Window">
+      <button type="button" data-days="1" aria-pressed="false">1 d</button>
+      <button type="button" data-days="7" aria-pressed="false">7 d</button>
+      <button type="button" data-days="28" aria-pressed="true">28 d</button>
+      <button type="button" data-days="90" aria-pressed="false">90 d</button>
+    </span>
+    <span><b data-draw="win-start">—</b> to today, beside <b data-draw="win-prev">—</b>.</span>
+  </div>
+
+  <section class="rt-tiles" id="money">
+    <article class="rt-tile" id="recurring" data-embeddable>
+      <h3 class="rt-h3">Recurring revenue, a month</h3>
+      <div class="rt-kpi dash-skeleton" data-draw="tile" data-source="window_tiles" data-field="mrr" data-row="0" data-format="usd">—</div>
+      <div class="rt-line" data-draw="note" data-kind="recurring" data-source="window_tiles apple_window">—</div>
+      <div class="rt-bar"><i data-draw="bar" data-source="window_tiles apple_window" data-field="mrr_share" data-row="0"></i></div>
+    </article>
+    <article class="rt-tile" id="revenue" data-embeddable>
+      <h3 class="rt-h3">Revenue, <span data-draw="win-name">—</span></h3>
+      <div class="rt-kpi dash-skeleton" data-draw="tile" data-source="window_tiles" data-field="revenue_sticker" data-row="0" data-format="usd">—</div>
+      <div class="rt-line" data-draw="note" data-kind="bank" data-source="apple_window stripe_window">—</div>
+      <div class="rt-line" data-draw="note" data-kind="sticker" data-source="window_tiles">—</div>
+      <div class="rt-bar"><i data-draw="bar" data-source="window_tiles apple_window stripe_window" data-field="bank_share" data-row="0"></i></div>
+    </article>
+    <article class="rt-tile" id="new-in-window">
+      <h3 class="rt-h3">New subscribers</h3>
+      <div class="rt-kpi dash-skeleton" data-draw="tile" data-source="window_tiles" data-field="new_subs" data-row="0" data-format="int">—</div>
+      <div class="rt-line"><b data-draw="delta" data-source="window_tiles" data-field="new_subs_delta" data-row="0">—</b> vs <span data-draw="win-prev">—</span> · <b data-draw="tile" data-source="window_tiles" data-field="new_unattributed" data-row="0" data-format="int">—</b> unattributed</div>
+    </article>
+    <article class="rt-tile" id="trials-paid">
+      <h3 class="rt-h3">Trials → paid</h3>
+      <div class="rt-kpi dash-skeleton" data-draw="tile" data-source="window_tiles" data-field="conversion_share" data-row="0" data-format="pct">—</div>
+      <div class="rt-line"><b data-draw="tile" data-source="window_tiles" data-field="trials_converted" data-row="0" data-format="int">—</b> of <b data-draw="tile" data-source="window_tiles" data-field="trials_ended" data-row="0" data-format="int">—</b> trials that ended</div>
+    </article>
+    <article class="rt-tile" id="churn">
+      <h3 class="rt-h3">Churn</h3>
+      <div class="rt-kpi dash-skeleton" data-draw="tile" data-source="window_tiles" data-field="churn_share" data-row="0" data-format="pct">—</div>
+      <div class="rt-line"><b data-draw="tile" data-source="window_tiles" data-field="churn_lost" data-row="0" data-format="int">—</b> of <b data-draw="tile" data-source="window_tiles" data-field="churn_start" data-row="0" data-format="int">—</b> paying on <span data-draw="win-start">—</span> stopped · <b data-draw="tile" data-source="window_tiles" data-field="canceled" data-row="0" data-format="int">—</b> turned renewal off · <b class="rt-bad" data-draw="tile" data-source="window_tiles" data-field="refunds" data-row="0" data-format="int">—</b> refunds</div>
+    </article>
+  </section>
+
+  <section id="trend">
+    <article class="rt-card" id="chart-card" data-embeddable>
+      <h2 class="rt-h2">Paying by day · revenue by week</h2>
+      <p class="rt-note">The last 90 days from the events ledger, the window shaded; below, each week's sticker price as the full bar and what reached the bank as the inner bar. A faint dashed week is one Apple's reports have not reached.</p>
+      <ul class="rt-legend"><li><i class="rt-key-line" style="background: var(--rt-green)"></i>Paying</li><li><i class="rt-key-line" style="background: var(--rt-cyan)"></i>In a trial</li><li><i style="background: var(--rt-magenta); opacity: .6"></i>Sticker price</li><li><i style="background: var(--rt-green)"></i>Reached the bank</li></ul>
+      <div class="rt-chart" data-draw="chart" data-source="paying_series weekly_sticker weekly_apple weekly_stripe" role="img" aria-label="Paying subscribers and trials per day over the last 90 days, and revenue per week with the sticker price and the bank figure">—</div>
+    </article>
+  </section>
+
+  <details class="rt-sect" id="by-store">
+    <summary>By store <span class="rt-sum" data-draw="summary" data-kind="store" data-source="by_store">—</span></summary>
+    <svg class="rt-sticker" viewBox="0 0 100 100" aria-hidden="true">
+      <circle cx="50" cy="50" r="46" fill="#160a2c" stroke="#22e4ff" stroke-width="5"/>
+      <path d="M18 70 Q30 58 44 60 L58 44 Q60 30 74 28 Q88 28 88 38 Q86 46 74 46 L66 48 L60 62 Q56 72 44 74 Z" fill="#0f3a44" stroke="#22e4ff" stroke-width="4" stroke-linejoin="round"/>
+      <circle cx="76" cy="35" r="3.5" fill="#fff"/><circle cx="77" cy="35" r="1.6" fill="#07040f"/>
+      <path d="M78 42 l3 4 l3 -4" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M44 74 l-4 12 m14 -16 l2 14 q-4 2 -6 -1" fill="none" stroke="#22e4ff" stroke-width="4" stroke-linecap="round"/>
+      <path d="M60 56 q6 2 6 8" fill="none" stroke="#a6ff00" stroke-width="3" stroke-linecap="round"/>
+      <path d="M40 62 l4 -6 l4 4 l4 -7" fill="none" stroke="#ff2bd6" stroke-width="3" stroke-linejoin="round"/>
+    </svg>
+    <div class="rt-box"><table class="rt-table" data-source="by_store" data-row-key="store_id">
+      <thead><tr><th data-field="store">Store</th><th data-field="paying">Paying</th><th data-field="new_in">New</th><th data-field="left_in">Left</th><th data-field="sticker">Sticker price</th><th data-field="mrr" class="rt-narrow-hide">A month now</th><th>Kept or fees</th><th>Reached the bank</th></tr></thead>
+      <tbody data-draw="store-rows"></tbody>
+    </table></div>
+    <p class="rt-note">New, left and the sticker price follow the window. Apple's figures are its daily sales report converted at the page's rate table; Stripe's are its charges, refunds and fees; Play's report feed is not wired.</p>
+  </details>
+
+  <details class="rt-sect" id="movement">
+    <summary>Who joined, who left <span class="rt-sum" data-draw="summary" data-kind="movement" data-source="joined_left">—</span></summary>
+    <svg class="rt-sticker rt-tilt" viewBox="0 0 100 100" aria-hidden="true">
+      <circle cx="50" cy="50" r="46" fill="#160a2c" stroke="#ff8a1f" stroke-width="5"/>
+      <path d="M14 64 Q26 52 40 56 L52 40 Q56 28 70 26 Q84 26 86 36 Q84 44 72 44 L64 46 L58 60 Q54 70 40 72 Z" fill="#3b1d06" stroke="#ff8a1f" stroke-width="4" stroke-linejoin="round"/>
+      <circle cx="72" cy="33" r="3.5" fill="#fff"/><circle cx="73" cy="33" r="1.6" fill="#07040f"/>
+      <path d="M40 72 l-6 12 m18 -14 l4 14" fill="none" stroke="#ff8a1f" stroke-width="4" stroke-linecap="round"/>
+      <path d="M30 22 l6 6 m0 -6 l-6 6 M18 34 l4 4 m0 -4 l-4 4" stroke="#a6ff00" stroke-width="3" stroke-linecap="round"/>
+    </svg>
+    <div class="rt-box"><table class="rt-table" data-source="joined_left" data-row-key="week">
+      <thead><tr><th data-field="week">Week of</th><th data-field="new_subs">New</th><th data-field="renewed">Renewed</th><th data-field="canceled" class="rt-narrow-hide">Renewal off</th><th data-field="billing_issues" class="rt-narrow-hide">Billing issue</th><th data-field="refunded">Refunded</th><th data-field="expired">Expired</th><th data-field="net">Net</th></tr></thead>
+      <tbody data-draw="movement-rows"></tbody>
+    </table></div>
+  </details>
+
+  <details class="rt-sect" id="trials-section">
+    <summary>Trials <span class="rt-sum" data-draw="summary" data-kind="trials" data-source="window_tiles trials_section">—</span></summary>
+    <svg class="rt-sticker" viewBox="0 0 100 100" aria-hidden="true">
+      <circle cx="50" cy="50" r="46" fill="#160a2c" stroke="#a6ff00" stroke-width="5"/>
+      <path d="M20 72 Q20 50 44 50 L60 50 Q66 30 70 18 Q76 12 82 18 Q84 24 76 26 Q72 40 70 56 Q70 72 56 72 Z" fill="#23380a" stroke="#a6ff00" stroke-width="4" stroke-linejoin="round"/>
+      <circle cx="78" cy="19" r="2.5" fill="#fff"/>
+      <path d="M30 72 v10 M42 72 v10 M54 72 v10 M64 70 v12 M20 66 Q10 66 8 58" fill="none" stroke="#a6ff00" stroke-width="4" stroke-linecap="round"/>
+      <circle cx="38" cy="60" r="3" fill="#ff2bd6"/><circle cx="52" cy="58" r="3" fill="#22e4ff"/>
+    </svg>
+    <div class="rt-facts">
+      <div><div class="rt-k">Started</div><div class="rt-v" data-draw="tile" data-source="window_tiles" data-field="trials_started" data-row="0" data-format="int">—</div></div>
+      <div><div class="rt-k">Converted</div><div class="rt-v" data-draw="tile" data-source="window_tiles" data-field="trials_converted" data-row="0" data-format="int">—</div></div>
+      <div><div class="rt-k">Ended unpaid</div><div class="rt-v" data-draw="tile" data-source="window_tiles" data-field="trials_expired" data-row="0" data-format="int">—</div></div>
+      <div><div class="rt-k">In flight now</div><div class="rt-v" data-draw="tile" data-source="window_tiles" data-field="trials_in_flight" data-row="0" data-format="int">—</div></div>
+      <div><div class="rt-k">Set not to renew</div><div class="rt-v" data-draw="tile" data-source="window_tiles" data-field="trials_wont_renew" data-row="0" data-format="int">—</div></div>
+      <div><div class="rt-k">Trial to paid, median days</div><div class="rt-v" data-draw="tile" data-source="window_tiles" data-field="median_trial_to_paid_days" data-row="0" data-format="num">—</div></div>
+    </div>
+    <p class="rt-note">Trials ending in the next seven days.</p>
+    <div class="rt-box"><table class="rt-table" data-source="trials_section" data-row-key="id">
+      <thead><tr><th data-field="user">User</th><th data-field="store">Store</th><th data-field="product_id" class="rt-narrow-hide">Product</th><th data-field="day">Ends</th><th data-field="renews">Renews</th></tr></thead>
+      <tbody data-draw="ending-rows"></tbody>
+    </table></div>
+  </details>
+
+  <details class="rt-sect" id="subscribers">
+    <summary>Subscribers <span class="rt-sum" data-draw="summary" data-kind="subscribers" data-source="subscribers">—</span></summary>
+    <svg class="rt-sticker rt-tilt" viewBox="0 0 100 100" aria-hidden="true">
+      <circle cx="50" cy="50" r="46" fill="#160a2c" stroke="#ff2bd6" stroke-width="5"/>
+      <path d="M16 74 Q14 52 40 50 L58 50 Q64 28 68 18 Q74 10 82 16 Q86 22 76 26 Q72 40 70 56 Q70 74 54 74 Z" fill="#3a0a35" stroke="#ff2bd6" stroke-width="4" stroke-linejoin="round"/>
+      <circle cx="77" cy="18" r="2.5" fill="#fff"/>
+      <path d="M26 74 v10 M38 74 v10 M52 74 v10 M62 72 v12 M16 68 Q6 70 6 60" fill="none" stroke="#ff2bd6" stroke-width="4" stroke-linecap="round"/>
+      <path d="M36 50 l4 -7 l4 7 l4 -7 l4 7" fill="#ff8a1f" stroke="#ff8a1f" stroke-width="2" stroke-linejoin="round"/>
+      <circle cx="44" cy="62" r="3" fill="#a6ff00"/><circle cx="58" cy="64" r="3" fill="#22e4ff"/>
+    </svg>
+    <div class="rt-box"><table class="rt-table" data-source="subscribers" data-row-key="id">
+      <thead><tr><th data-field="user">User</th><th data-field="store">Store</th><th data-field="product_id" class="rt-narrow-hide">Product</th><th data-field="price" class="rt-narrow-hide">Price</th><th data-field="monthly_usd">A month, USD</th><th data-field="since" class="rt-narrow-hide">Since</th><th data-field="renews">Period ends</th><th data-field="status_word">Status</th></tr></thead>
+      <tbody data-draw="subscriber-rows"></tbody>
+    </table></div>
+  </details>
+
+  <details class="rt-defs" id="definitions">
+    <summary>Definitions</summary>
+    <dl>
+      <dt>Production only</dt><dd>Every figure counts production rows; sandbox purchases are stored by the Worker and never counted here, by the queries and by the page's rules both.</dd>
+      <dt>New subscriber</dt><dd>A subscriber whose first paid start (a started or converted event) falls in the span; a renewal, a restore or a second subscription does not count twice, and a trial counts on the day it converts. A subscriber is the app's user id; a purchase without one counts once per store subscription. The hero's spans are exact hours from the moment the page read D1.</dd>
+      <dt>Paying</dt><dd>The Worker's paying rule (status active or grace, the period or the grace period still ahead, production) without trials, which have their own cell. Set not to renew still pays until the period ends.</dd>
+      <dt>Unattributed</dt><dd>A paying subscription whose purchase carried no user id (Apple appAccountToken, Play obfuscatedExternalAccountId, Stripe client_reference_id or metadata.user_id). Kept and counted, never dropped.</dd>
+      <dt>Paying on a past day</dt><dd>Read from the events ledger at the end of that day: the latest event then must not be expired or refunded; inside the subscription's current period the row decides (until period end or grace end; trialing is a trial; past due is not paying); before it, a period opened by a start or renewal event pays until its start plus the product's period plus two days, a trial start is a trial, and a billing issue is not paying. A row whose status says access ended with no such event ended when the row last changed.</dd>
+      <dt>Ended, left</dt><dd>A subscription expired or refunded after a paid period; one that only had a trial counts as a trial that ended. The hero's ended also counts a paid row whose period ran out with no notice.</dd>
+      <dt>Churn</dt><dd>Of the subscribers paying at the window's start, the share not paying now, both instants read from the ledger.</dd>
+      <dt>Trials</dt><dd>Store trials: a trialing row, a trial_started event. Trials → paid is converted over converted plus trials that ended unpaid, by the day it happened.</dd>
+      <dt>Sticker price</dt><dd>The price each started, converted, renewed or recovered event carries, in its own currency, turned into USD at the page's rate table (dated 2026-12-11). A currency the table lacks is named as unconverted and adds nothing; an event with no price is counted as unpriced.</dd>
+      <dt>Recurring revenue</dt><dd>Every subscription paying now and not in a trial, its own price turned into a month by its period, read from the gap between period start and period end (about 7, 30, 90, 182 or 365 days): an annual $599.99 is about $50 a month. After cuts it uses Apple's measured share over the last 90 days where its reports have a sale, else each store's published cut (Apple and Play 15%, Stripe 2.9% + $0.30 a charge), marked estimated.</dd>
+      <dt>Reached the bank</dt><dd>Apple's daily sales report (developer proceeds per currency; Apple pays about a month after the month closes) plus Stripe's charges, refunds and fees, both through PostHog. Play's report feed is not wired.</dd>
+      <dt>Windows</dt><dd>UTC days, today included; the comparison is the same number of days just before. The hero does not follow the window. The page reads 181 days of rows, at most 5,000 of each.</dd>
+    </dl>
+  </details>
+  <p class="rt-foot">Only dinosaurs stand between you and your money.</p>
+</div>
+<script src="revtile-logic.js"></script>
+<script src="revtile.js"></script>
