@@ -3,6 +3,7 @@
  *  under Node as well as Bun. */
 import { spawn } from 'node:child_process'
 import { closeSync, openSync } from 'node:fs'
+import { createServer } from 'node:net'
 import { homedir } from 'node:os'
 
 export interface Io {
@@ -30,8 +31,16 @@ export interface Io {
   openUrl(url: string): void
   /** Runs a program to the end: its exit code and its stdout and stderr together. Never a shell. */
   exec(cmd: string, args: readonly string[], opts: { cwd: string }): Promise<ExecResult>
-  /** Starts a program that outlives this one, its output appended to `log`. */
-  spawnDetached(cmd: string, args: readonly string[], opts: { cwd: string; log: string }): void
+  /** Starts a program that outlives this one, its output appended to `log`. Its process id. */
+  spawnDetached(cmd: string, args: readonly string[], opts: { cwd: string; log: string }): number
+  /** Whether a process with this id is running. */
+  processAlive(pid: number): boolean
+  /** The command line of a running process, or null when it can't be read. */
+  processCommand(pid: number): Promise<string | null>
+  /** Sends a signal to one process. */
+  kill(pid: number, signal: 'SIGTERM' | 'SIGKILL'): void
+  /** Whether nothing listens on 127.0.0.1:port. */
+  portFree(port: number): Promise<boolean>
 }
 
 export interface ExecResult {
@@ -137,7 +146,26 @@ export function realIo(): Io {
       try {
         const child = spawn(cmd, [...args], { cwd: opts.cwd, stdio: ['ignore', fd, fd], detached: true, windowsHide: true })
         child.unref()
+        return child.pid ?? -1
       } finally { closeSync(fd) }
     },
+    processAlive: (pid) => {
+      try { process.kill(pid, 0); return true } catch (err) { return (err as NodeJS.ErrnoException).code === 'EPERM' }
+    },
+    processCommand: (pid) => new Promise((resolve) => {
+      if (process.platform === 'win32') { resolve(null); return }
+      let out = ''
+      const child = spawn('ps', ['-o', 'command=', '-p', String(pid)], { stdio: ['ignore', 'pipe', 'ignore'] })
+      child.stdout.on('data', (d: Buffer) => { out += d.toString('utf8') })
+      child.on('error', () => resolve(null))
+      child.on('close', (code) => resolve(code === 0 && out.trim() ? out.trim() : null))
+    }),
+    kill: (pid, signal) => { try { process.kill(pid, signal) } catch { /* already gone */ } },
+    portFree: (port) => new Promise((resolve) => {
+      const server = createServer()
+      server.once('error', () => resolve(false))
+      server.once('listening', () => server.close(() => resolve(true)))
+      server.listen(port, '127.0.0.1')
+    }),
   }
 }

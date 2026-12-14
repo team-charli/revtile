@@ -1,0 +1,37 @@
+{
+  "name": "revtile",
+  "main": "revtile-worker.js",
+  "no_bundle": true,
+  "compatibility_date": "2026-03-01",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "observability": {
+    "enabled": true
+  },
+  "d1_databases": [
+    {
+      "binding": "DB"
+    }
+  ],
+  "ratelimits": [
+    {
+      "name": "DEVICE_LIMITER",
+      "namespace_id": "4102",
+      "simple": {
+        "limit": 60,
+        "period": 60
+      }
+    }
+  ],
+  "exports": {
+    "Reconciler": {
+      "type": "durable-object",
+      "storage": "sqlite"
+    }
+  },
+  "vars": {
+    "POSTHOG_HOST": "https://us.i.posthog.com",
+    "REVTILE_URL": ""
+  }
+}

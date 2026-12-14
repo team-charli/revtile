@@ -18,6 +18,10 @@ export interface TestIo extends Io {
   prompts: string[]
   /** Every program the command ran, in order (exec and spawnDetached). */
   runs: { cmd: string; args: string[]; cwd: string; detached: boolean }[]
+  /** The fake process table: pid → command line, while it runs. */
+  processes: Map<number, string>
+  /** Every signal sent, in order. */
+  signals: { pid: number; signal: string }[]
 }
 
 export interface TestIoOptions {
@@ -35,11 +39,19 @@ export interface TestIoOptions {
   fetch?: (input: string, init?: RequestInit) => Promise<Response>
   /** Answers each program run; the default exits 0 with no output. */
   exec?: (cmd: string, args: readonly string[], cwd: string) => ExecResult | Promise<ExecResult>
+  /** Ports something else listens on. */
+  busyPorts?: number[]
+  /** Called when the command starts a detached program; return false to have it exit at once. */
+  onSpawn?: (pid: number, cmd: string, args: readonly string[]) => boolean | void
+  /** Whether a process ignores SIGTERM (it then needs SIGKILL). */
+  stubborn?: boolean
 }
 
 export function tempHome(): string {
   return mkdtempSync(join(tmpdir(), 'revtile-cli-'))
 }
+
+let nextPid = 4000
 
 export function makeIo(opts: TestIoOptions = {}): TestIo {
   let out = ''
@@ -78,7 +90,21 @@ export function makeIo(opts: TestIoOptions = {}): TestIo {
       io.runs.push({ cmd, args: [...args], cwd: o.cwd, detached: false })
       return opts.exec ? await opts.exec(cmd, args, o.cwd) : { code: 0, output: '' }
     },
-    spawnDetached: (cmd, args, o) => { io.runs.push({ cmd, args: [...args], cwd: o.cwd, detached: true }) },
+    spawnDetached: (cmd, args, o) => {
+      io.runs.push({ cmd, args: [...args], cwd: o.cwd, detached: true })
+      const pid = nextPid++
+      if (opts.onSpawn?.(pid, cmd, args) !== false) io.processes.set(pid, [cmd, ...args].join(' '))
+      return pid
+    },
+    processes: new Map(),
+    signals: [],
+    processAlive: (pid) => io.processes.has(pid),
+    processCommand: async (pid) => io.processes.get(pid) ?? null,
+    kill: (pid, signal) => {
+      io.signals.push({ pid, signal })
+      if (signal === 'SIGKILL' || !opts.stubborn) io.processes.delete(pid)
+    },
+    portFree: async (port) => !(opts.busyPorts ?? []).includes(port) && ![...io.processes.values()].some((c) => c.includes(`127.0.0.1:${port}`)),
   }
   return io
 }

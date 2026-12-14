@@ -61,7 +61,9 @@ export class Admin {
     try {
       res = await this.io.fetch(url, init)
     } catch (err) {
-      throw new CliError(`Could not reach ${this.target.url}: ${err instanceof Error ? err.message : String(err)}`, 1, true)
+      const local = /^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(this.target.url)
+      const hint = local ? '\nIf it runs on this machine, it has stopped (a restart stops it): `revtile up --self-host` starts it again, with its data.' : ''
+      throw new CliError(`Could not reach ${this.target.url}: ${err instanceof Error ? err.message : String(err)}${hint}`, 1, true)
     }
     const text = await res.text()
     let parsed: unknown = null

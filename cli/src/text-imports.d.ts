@@ -3,3 +3,7 @@ declare module '*.js' {
   const text: string
   export default text
 }
+declare module '*.jsonc' {
+  const text: string
+  export default text
+}

@@ -1,91 +1,29 @@
-/** revtile up: the whole server side in one command. It copies the Worker into the developer's
- *  folder, keeps its secrets in one file there, and then either deploys it to Cloudflare (on a
- *  temporary account that the developer claims, when wrangler has no login) or starts it on this
- *  machine under workerd. Then it logs this CLI in to it. No token is ever printed: the agent
- *  that runs this never sees one. */
+/** revtile up: the whole server side in one command, from the Worker this CLI carries. It writes the
+ *  released Worker into the developer's folder (keeping their settings, secrets and data), keeps
+ *  its secrets in one file there, and then either deploys it to Cloudflare (on a temporary account
+ *  the developer claims, when wrangler has no login) or runs it on this machine under workerd. It
+ *  then checks that the instance answering is the one it just put up, and logs this CLI in. No
+ *  token is ever printed: the agent that runs this never sees one.
+ *  revtile down: stops the self-hosted RevTile `up --self-host` started. */
 import { randomBytes } from 'node:crypto'
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { str, bool } from '../args'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { bool, str } from '../args'
 import type { Command } from '../command'
 import { saveConfig } from '../config'
 import { fg } from '../format'
 import { CliError, type Io } from '../io'
+import { ensurePackages, installRelease, oneLine, readEnv, SECRETS_FILE, writeEnv } from '../install/files'
+import { forgetProcess, isOurs, LOG_FILE, logOffset, logSince, readProcess, serveArgs, stopOurs, workerdBinary, writeProcess } from '../install/selfhost'
+import { WORKER_RELEASE } from '../worker-release'
 
-const SECRETS_FILE = '.revtile.env'
 /** What the last deploy from this folder was: { url, temporary, firstTemporaryAt }. No secrets. */
 const DEPLOY_FILE = '.revtile-deploy.json'
 /** A temporary account's claim window, less a margin: within it wrangler still holds its credentials. */
 const TEMPORARY_WINDOW_MS = 55 * 60_000
-const IGNORED = [SECRETS_FILE, DEPLOY_FILE, '.revtile-state/', '.revtile-workerd.log', 'node_modules/', '.wrangler/']
-const HEALTH_TRIES = 30
+/** Seconds to wait for the new instance to answer. */
+const READY_TRIES = 45
 const DEFAULT_PORT = 8787
-
-/** Where the Worker's source is: REVTILE_WORKER_SOURCE, else the `worker/` beside this CLI in the
- *  RevTile plugin (cli/src/commands → worker). */
-function workerSource(io: Io): string {
-  const fromEnv = io.env.REVTILE_WORKER_SOURCE?.trim()
-  const dir = fromEnv || resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'worker')
-  if (!existsSync(join(dir, 'wrangler.jsonc'))) {
-    throw new CliError(`No RevTile Worker source at ${dir}. Run this from the RevTile plugin, or set REVTILE_WORKER_SOURCE to its worker/ folder.`)
-  }
-  return dir
-}
-
-/** Copies the Worker into `dir` the first time; later runs keep the developer's copy as it is. */
-function ensureWorker(io: Io, dir: string): boolean {
-  if (existsSync(join(dir, 'wrangler.jsonc'))) return false
-  const src = workerSource(io)
-  mkdirSync(dir, { recursive: true })
-  cpSync(src, dir, {
-    recursive: true,
-    filter: (from) => !/[\\/](node_modules|\.wrangler|test|\.revtile-state)([\\/]|$)/.test(from.slice(src.length)) && !from.endsWith(SECRETS_FILE),
-  })
-  return true
-}
-
-function ensureIgnored(dir: string): void {
-  const path = join(dir, '.gitignore')
-  const have = existsSync(path) ? readFileSync(path, 'utf8') : ''
-  const lines = new Set(have.split('\n').map((l) => l.trim()))
-  const missing = IGNORED.filter((l) => !lines.has(l))
-  if (missing.length) writeFileSync(path, (have && !have.endsWith('\n') ? have + '\n' : have) + missing.join('\n') + '\n')
-}
-
-function readEnv(path: string): Map<string, string> {
-  const out = new Map<string, string>()
-  if (!existsSync(path)) return out
-  for (const line of readFileSync(path, 'utf8').split('\n')) {
-    const eq = line.indexOf('=')
-    if (eq > 0 && !line.startsWith('#')) out.set(line.slice(0, eq).trim(), line.slice(eq + 1))
-  }
-  return out
-}
-
-/** Writes `values` into the .env file at `path`, replacing those keys, dropping `remove`, and keeping
- *  every other line, readable only by its owner. */
-function writeEnv(path: string, values: Record<string, string>, remove: readonly string[] = []): void {
-  const drop = (key: string): boolean => key in values || remove.includes(key)
-  const kept = existsSync(path)
-    ? readFileSync(path, 'utf8').split('\n').filter((l) => { const eq = l.indexOf('='); return l.trim() !== '' && !(eq > 0 && drop(l.slice(0, eq).trim())) })
-    : []
-  mkdirSync(dirname(path), { recursive: true })
-  writeFileSync(path, [...kept, ...Object.entries(values).map(([k, v]) => `${k}=${v}`)].join('\n') + '\n', { mode: 0o600 })
-  chmodSync(path, 0o600)
-}
-
-/** One line, for a .env value: a PEM key keeps its line breaks as the two characters \n, which
- *  RevTile's key readers accept; JSON is written compactly. */
-function oneLine(path: string, kind: 'pem' | 'json'): string {
-  if (!existsSync(path)) throw new CliError(`No file at ${path}.`)
-  const raw = readFileSync(path, 'utf8')
-  if (kind === 'json') {
-    try { return JSON.stringify(JSON.parse(raw)) } catch { throw new CliError(`${path} is not JSON.`) }
-  }
-  if (!/-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(raw)) throw new CliError(`${path} is not a private key (.p8).`)
-  return raw.trim().replace(/\r?\n/g, '\\n')
-}
 
 interface DeployRecord { url: string; temporary: boolean; firstTemporaryAt: number | null }
 
@@ -93,45 +31,77 @@ function readDeploy(dir: string): DeployRecord | null {
   const path = join(dir, DEPLOY_FILE)
   if (!existsSync(path)) return null
   try {
-    const raw: unknown = JSON.parse(readFileSync(path, 'utf8'))
-    if (typeof raw !== 'object' || raw === null) return null
-    const o = raw as Record<string, unknown>
+    const o = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>
     return { url: String(o.url ?? ''), temporary: o.temporary === true, firstTemporaryAt: typeof o.firstTemporaryAt === 'number' ? o.firstTemporaryAt : null }
   } catch { return null }
 }
 
 const token = (): string => randomBytes(32).toString('hex')
 
-async function healthy(io: Io, url: string): Promise<boolean> {
+/** [4, 173, 1] from wrangler's banner or a version string. */
+function versionOf(output: string): number[] | null {
+  const m = output.match(/(\d+)\.(\d+)\.(\d+)/)
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null
+}
+const atLeast = (have: number[], want: number[]): boolean => {
+  for (let i = 0; i < 3; i++) if ((have[i] ?? 0) !== (want[i] ?? 0)) return (have[i] ?? 0) > (want[i] ?? 0)
+  return true
+}
+
+/** The global wrangler when it is this release's version or newer, else the pinned one, installed
+ *  beside the Worker (its login is the same: wrangler keeps it in your user's config). */
+async function wranglerFor(io: Io, dir: string): Promise<string> {
+  const global = await io.exec('wrangler', ['--version'], { cwd: dir })
+  const have = global.code === 0 ? versionOf(global.output) : null
+  const want = versionOf(WORKER_RELEASE.wrangler) ?? [0, 0, 0]
+  if (have && atLeast(have, want)) return 'wrangler'
+  await ensurePackages(io, dir, { wrangler: WORKER_RELEASE.wrangler })
+  return join(dir, 'node_modules', '.bin', 'wrangler')
+}
+
+type Ready = { ok: true } | { ok: false; why: 'stale' | 'silent' | 'exited' }
+
+/** Waits until `url` answers /admin/status with this admin token and this instance. */
+async function waitForInstance(io: Io, url: string, adminToken: string, instance: string, pid: number | null): Promise<Ready> {
   const signal = new AbortController().signal
-  for (let i = 0; i < HEALTH_TRIES; i++) {
+  let answered = false
+  for (let i = 0; i < READY_TRIES; i++) {
+    if (pid !== null && !io.processAlive(pid)) return { ok: false, why: 'exited' }
     try {
-      const res = await io.fetch(`${url}/health`)
-      if (res.ok) return true
+      const res = await io.fetch(`${url}/admin/status`, { headers: { Authorization: `Bearer ${adminToken}` } })
+      if (res.ok) {
+        answered = true
+        const body = (await res.json()) as { instance?: unknown }
+        if (body.instance === instance) return { ok: true }
+      }
     } catch { /* not up yet */ }
     await io.sleep(1000, signal)
   }
-  return false
+  return { ok: false, why: answered ? 'stale' : 'silent' }
 }
 
 export const up: Command = {
   name: 'up',
-  summary: 'put your RevTile up: on Cloudflare (claim it with one tap) or on this machine',
+  summary: 'put your RevTile up (or update it): on Cloudflare, or on this machine',
   usage: 'revtile up [--dir <folder>] [--self-host [--port <n>]] [--backend-env <file>] [--apple-key <.p8>] [--google-service-account <.json>]',
   details: [
-    'Copies the RevTile Worker into --dir (default ~/revtile-worker) the first time and installs its',
-    'packages. Keeps its secrets in <dir>/.revtile.env, readable only by you and ignored by git: two new',
-    'random tokens (ENTITLEMENT_TOKEN for your server, ADMIN_TOKEN for this CLI and your phone), and the',
-    'store keys you name. A later run keeps the tokens and adds keys.',
+    'Installs the RevTile Worker this CLI carries into --dir (default ~/revtile-worker), or updates',
+    'it there, keeping your settings (name, vars, routes in wrangler.jsonc), your secrets and your data.',
+    'Its secrets live in <dir>/.revtile.env, readable only by you and ignored by git: two random tokens',
+    '(ENTITLEMENT_TOKEN for your server, ADMIN_TOKEN for this CLI and your phone) and the store keys',
+    'you name. A later run keeps the tokens.',
     '',
     'On Cloudflare (the default): `wrangler deploy --secrets-file`. With no Cloudflare login, wrangler',
     'deploys to a temporary account and prints a claim link: open it within 60 minutes to sign up or',
     'sign in, and the account, the Worker and its database are yours.',
-    '--self-host: runs the same Worker on this machine under workerd, listening on 127.0.0.1 only',
-    '  (--port, default 8787). Its data stays in <dir>/.revtile-state.',
+    '--self-host: runs the same Worker on this machine under workerd, on 127.0.0.1 only (--port,',
+    '  default 8787), its data in <dir>/.revtile-state. Run it again to restart it with changed',
+    '  settings; `revtile down` stops it. It stops when the machine restarts: run `revtile up',
+    '  --self-host` again then, or run it as a service (docs/triceratops.md).',
     '',
-    'Then logs this CLI in to it (so `revtile phone --link` works) and, with --backend-env, writes',
-    'REVTILE_URL and REVTILE_ENTITLEMENT_TOKEN into your server\'s .env file. No token is ever printed.',
+    'Then it checks the RevTile answering is the one it just put up, logs this CLI in (so',
+    '`revtile phone --link` works) and, with --backend-env, writes REVTILE_URL and',
+    'REVTILE_ENTITLEMENT_TOKEN into your server\'s .env file. No token is ever printed.',
     '--apple-key        the App Store Server API key (.p8) → APPLE_PRIVATE_KEY',
     '--google-service-account  the Play service account (.json) → GOOGLE_SERVICE_ACCOUNT_JSON',
   ].join('\n'),
@@ -142,16 +112,18 @@ export const up: Command = {
     const port = Number(str(args, 'port') ?? DEFAULT_PORT)
     if (!Number.isInteger(port) || port < 1 || port > 65535) throw new CliError('--port takes a port number.')
 
-    // The Worker, its packages, and its secrets file.
-    if (ensureWorker(io, dir)) io.write(`Copied the RevTile Worker to ${dir}.\n`)
-    ensureIgnored(dir)
-    const install = await io.exec('npm', ['install', '--no-audit', '--no-fund'], { cwd: dir })
-    if (install.code !== 0) throw new CliError(`npm install failed in ${dir}:\n${install.output.trim()}`)
+    // The released Worker, and its secrets.
+    const installed = installRelease(dir, WORKER_RELEASE)
+    if (installed.from === null) io.write(`Installed the RevTile ${WORKER_RELEASE.version} Worker in ${dir}.\n`)
+    else if (installed.from !== WORKER_RELEASE.version) io.write(`Updated the RevTile Worker in ${dir}: ${installed.from} → ${WORKER_RELEASE.version}.\n`)
+    if (installed.fromSource) io.write('It now runs the released Worker (revtile-worker.js); the old src/ folder is no longer used and can be deleted.\n')
     const secretsPath = join(dir, SECRETS_FILE)
     const have = readEnv(secretsPath)
+    const instance = randomBytes(12).toString('hex')
     const secrets: Record<string, string> = {
       ENTITLEMENT_TOKEN: have.get('ENTITLEMENT_TOKEN') || token(),
       ADMIN_TOKEN: have.get('ADMIN_TOKEN') || token(),
+      REVTILE_INSTANCE: instance,
     }
     const appleKey = str(args, 'apple-key')
     if (appleKey) secrets.APPLE_PRIVATE_KEY = oneLine(resolve(appleKey), 'pem')
@@ -160,14 +132,36 @@ export const up: Command = {
     // A self-hosted RevTile says so in its status ("Triceratops Mode"); on Cloudflare the key is absent.
     if (selfHost) secrets.REVTILE_MODE = 'triceratops'
     writeEnv(secretsPath, secrets, selfHost ? [] : ['REVTILE_MODE'])
+    const adminToken = secrets.ADMIN_TOKEN!
 
     let url: string
     let claim: string | null = null
+    let restarted = false
     if (selfHost) {
       url = `http://127.0.0.1:${port}`
-      io.spawnDetached('npx', ['workerd', 'serve', '--experimental', '-s', `http=127.0.0.1:${port}`, '--env-file', secretsPath, '--data-dir', join(dir, '.revtile-state'), '.'], { cwd: dir, log: join(dir, '.revtile-workerd.log') })
+      await ensurePackages(io, dir, { workerd: WORKER_RELEASE.workerd })
+      const busy = (): CliError => new CliError(`Port ${port} is in use by another program (not this RevTile). Stop that program, or run \`revtile up --self-host --port <another port>\`.`)
+      // A move to another port checks that port before stopping the running RevTile, so a refusal
+      // leaves it running.
+      const running = readProcess(dir)
+      const ours = running !== null && (await isOurs(io, dir, running.pid))
+      if (!(ours && running.port === port) && !(await io.portFree(port))) throw busy()
+      restarted = (await stopOurs(io, dir)) === 'stopped'
+      if (!(await io.portFree(port))) throw busy()
+      const offset = logOffset(dir)
+      const pid = io.spawnDetached(workerdBinary(dir), serveArgs(dir, port, secretsPath), { cwd: dir, log: join(dir, LOG_FILE) })
+      writeProcess(dir, { pid, port, instance, startedAt: new Date(io.now()).toISOString() })
+      const ready = await waitForInstance(io, url, adminToken, instance, pid)
+      if (!ready.ok) {
+        if (await isOurs(io, dir, pid)) io.kill(pid, 'SIGTERM')
+        forgetProcess(dir)
+        const log = logSince(dir, offset)
+        const what = ready.why === 'exited' ? 'workerd stopped as it started' : `RevTile did not answer at ${url} within ${READY_TRIES} seconds`
+        throw new CliError(`${what}. Its log (${join(dir, LOG_FILE)}):\n${log || '(empty)'}`)
+      }
     } else {
-      const who = await io.exec('wrangler', ['whoami'], { cwd: dir })
+      const wrangler = await wranglerFor(io, dir)
+      const who = await io.exec(wrangler, ['whoami'], { cwd: dir })
       const signedOut = /not authenticated/i.test(who.output)
       const last = readDeploy(dir)
       // Deployed from here before, and past the temporary account's hour (claimed, or gone): signed
@@ -180,32 +174,50 @@ export const up: Command = {
           '  wrangler login --device --browser=false     # anywhere else: open the link it prints and approve',
         ].join('\n'))
       }
-      const deploy = await io.exec('wrangler', ['deploy', ...(signedOut ? ['--temporary'] : []), '--secrets-file', secretsPath], { cwd: dir })
+      const deploy = await io.exec(wrangler, ['deploy', ...(signedOut ? ['--temporary'] : []), '--secrets-file', secretsPath], { cwd: dir })
       if (deploy.code !== 0) throw new CliError(`wrangler deploy failed:\n${deploy.output.trim()}`)
       const found = deploy.output.match(/https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev/)
       if (!found) throw new CliError(`wrangler deployed, but its output named no workers.dev address:\n${deploy.output.trim()}`)
       url = found[0]
       claim = deploy.output.match(/https:\/\/dash\.cloudflare\.com\/claim-preview\?\S+/)?.[0] ?? null
       const firstTemporaryAt = signedOut ? (last?.temporary && last.firstTemporaryAt !== null ? last.firstTemporaryAt : io.now()) : null
-      const record: DeployRecord = { url, temporary: signedOut, firstTemporaryAt }
-      writeFileSync(join(dir, DEPLOY_FILE), JSON.stringify(record, null, 2) + '\n')
+      writeFileSync(join(dir, DEPLOY_FILE), JSON.stringify({ url, temporary: signedOut, firstTemporaryAt } satisfies DeployRecord, null, 2) + '\n')
+      const ready = await waitForInstance(io, url, adminToken, instance, null)
+      if (!ready.ok) {
+        throw new CliError(ready.why === 'stale'
+          ? `The deploy finished, but ${url} still answers with an earlier version after ${READY_TRIES} seconds. Run \`revtile up\` again in a minute.`
+          : `The deploy finished, but ${url} did not answer within ${READY_TRIES} seconds. Run \`revtile doctor\` in a minute.`)
+      }
     }
 
-    if (!(await healthy(io, url))) {
-      const where = selfHost ? ` (its log: ${join(dir, '.revtile-workerd.log')})` : ''
-      throw new CliError(`RevTile at ${url} did not answer /health within ${HEALTH_TRIES} seconds${where}.`)
-    }
-    saveConfig(io, { url, token: secrets.ADMIN_TOKEN! })
+    saveConfig(io, { url, token: adminToken })
     const backendEnv = str(args, 'backend-env')
     if (backendEnv) writeEnv(resolve(backendEnv), { REVTILE_URL: url, REVTILE_ENTITLEMENT_TOKEN: secrets.ENTITLEMENT_TOKEN! })
 
-    io.write(`${fg(style, 'green', 'RevTile is up')} at ${url}\n`)
+    io.write(`${fg(style, 'green', restarted ? 'RevTile restarted' : 'RevTile is up')} at ${url} (RevTile ${WORKER_RELEASE.version}).\n`)
     if (claim) io.write(`Claim it (open within 60 minutes, sign up or sign in, and it is yours): ${claim}\n`)
-    if (selfHost) io.write('It listens on this machine only. Apple, Google and Stripe need an https address that reaches it.\n')
+    if (selfHost) {
+      io.write('It listens on this machine only, and stops when this machine restarts: run `revtile up --self-host` again then (your data stays). Apple, Google and Stripe need an https address that reaches it.\n')
+    }
     io.write(`Secrets: ${secretsPath} (readable only by you).\n`)
     io.write(backendEnv ? `Your server's REVTILE_URL and REVTILE_ENTITLEMENT_TOKEN: ${resolve(backendEnv)}\n`
       : `Your server needs REVTILE_URL and the ENTITLEMENT_TOKEN in ${secretsPath} (or run again with --backend-env <its .env>).\n`)
-    io.write('This CLI is logged in to it: `revtile phone --link` pairs your phone.\n')
+    io.write('This CLI is logged in to it. Next: `revtile doctor` says what is working.\n')
+    return 0
+  },
+}
+
+export const down: Command = {
+  name: 'down',
+  summary: 'stop the RevTile `revtile up --self-host` started on this machine',
+  usage: 'revtile down [--dir <folder>]',
+  details: 'Stops the workerd process this folder\'s RevTile runs as, and only that one. Its data and secrets stay; `revtile up --self-host` starts it again.',
+  flags: { strings: ['dir'] },
+  async run({ io, args }) {
+    const dir = resolve(str(args, 'dir') ?? join(io.homedir, 'revtile-worker'))
+    const record = readProcess(dir)
+    const result = await stopOurs(io, dir)
+    io.write(result === 'stopped' ? `Stopped the RevTile on 127.0.0.1:${record?.port ?? '?'}. Its data stays in ${dir}.\n` : `RevTile is not running from ${dir}.\n`)
     return 0
   },
 }

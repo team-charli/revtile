@@ -1,0 +1,2 @@
+cli/worker/revtile-worker.js linguist-generated=true -diff
+worker/src/migrations.generated.ts linguist-generated=true
