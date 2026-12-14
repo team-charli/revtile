@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { burst, ERUPTION, particlesAt } from './eruption'
+import { burst, ERUPTION, nextFrameIn, particlesAt } from './eruption'
 
 const seq = (...v: number[]) => { let i = 0; return () => v[i++ % v.length] ?? 0 }
 
@@ -30,5 +30,14 @@ describe('the eruption', () => {
     const later = particlesAt([b], 300)
     expect(later.some((p) => p.x < 50)).toBe(true)
     expect(later.some((p) => p.x > 50)).toBe(true)
+  })
+})
+
+describe('an idle volcano costs nothing', () => {
+  it('draws fast only while lava flies; between eruptions it sleeps until the next one', () => {
+    expect(nextFrameIn([], 1000, 4000)).toBe(3000)
+    const b = burst(1000, { x: 0, y: 0 }, () => 0.5)
+    expect(nextFrameIn([b], 1100, 4000)).toBe(70)
+    expect(nextFrameIn([b], 1000 + ERUPTION.LIFE_MS + 1, 4000)).toBe(4000 - (1000 + ERUPTION.LIFE_MS + 1))
   })
 })

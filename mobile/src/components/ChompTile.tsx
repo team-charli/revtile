@@ -9,7 +9,7 @@ import { useIsFocused } from 'expo-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { type LayoutChangeEvent, Pressable, StyleSheet, Text, View } from 'react-native'
 import { SPRITES, T, type DinoKind } from '../art/sprites.generated'
-import { type Dino, type Geometry, mount, step, type Temperament, xAt, yAt } from '../dino/brain'
+import { type Dino, type Geometry, mount, nextTickIn, step, type Temperament, xAt, yAt } from '../dino/brain'
 import { theme } from '../theme'
 import { Sprite, sizeOf } from './Sprite'
 
@@ -45,22 +45,27 @@ export function ChompTile({ label, value, others = [], kind, temperament = 'wand
     ? { W: tile.w, H: tile.h, w: dw, h: dh, figureLeft: fig.x, figureRight: edible ? fig.x + fig.w : fig.x, figureTop: fig.y, figureBottom: fig.y + fig.h }
     : null
 
+  // One timer that sleeps while nothing moves (nextTickIn), so an idle tile costs nothing; a tap wakes it.
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const loop = useRef<() => void>(() => {})
   useEffect(() => {
     if (!geo || !focused) return
     if (!dino.current) dino.current = mount(Date.now(), geo, Math.random, temperament)
-    const id = setInterval(() => {
+    loop.current = () => {
       const t = Date.now()
       if (dino.current) dino.current = step(dino.current, { kind: 'tick' }, t, geo, Math.random)
       setNow(t)
-    }, TICK_MS)
-    return () => clearInterval(id)
+      timer.current = setTimeout(() => loop.current(), dino.current ? nextTickIn(dino.current, t) : TICK_MS)
+    }
+    loop.current()
+    return () => { if (timer.current) clearTimeout(timer.current) }
   }, [geo?.W, geo?.H, geo?.figureLeft, geo?.figureRight, geo?.figureTop, geo?.w, focused])
 
   const tap = (kindOf: 'tapDino' | 'tapFigure') => {
     if (!geo || !dino.current) return
-    const t = Date.now()
-    dino.current = step(dino.current, { kind: kindOf }, t, geo, Math.random)
-    setNow(t)
+    dino.current = step(dino.current, { kind: kindOf }, Date.now(), geo, Math.random)
+    if (timer.current) clearTimeout(timer.current)
+    loop.current()
   }
 
   const d = dino.current

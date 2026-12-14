@@ -204,3 +204,11 @@ export function step(d: Dino, ev: DinoEvent, now: number, g: Geometry, rand: () 
   if (!cur.droppings) cur = { ...cur, eaten: 0 }
   return leave(cur, now, g)
 }
+
+/** How long the component may sleep before the next tick: the running step while the dinosaur moves
+ *  or chews (legs and jaws animate), otherwise until its next planned moment. An idle tile costs nothing. */
+export function nextTickIn(d: Dino, now: number): number {
+  const moving = d.state === 'walking' || d.state === 'returning' || d.state === 'fleeing' || d.state === 'chomping'
+  if (moving) return T.RUN_STEP_MS
+  return Math.max(T.RUN_STEP_MS, d.next - now)
+}

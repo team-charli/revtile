@@ -3,7 +3,7 @@ import { useIsFocused } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { SPRITES } from '../art/sprites.generated'
-import { type Burst, ERUPTION, burst, nextBurstIn, particlesAt } from '../art/eruption'
+import { type Burst, ERUPTION, burst, nextBurstIn, nextFrameIn, particlesAt } from '../art/eruption'
 import { Sprite, sizeOf } from './Sprite'
 
 const PX = 3
@@ -21,15 +21,19 @@ export function Volcano() {
 
   useEffect(() => {
     if (!focused) return
-    const id = setInterval(() => {
+    // Frames only while lava flies; between eruptions it sleeps until the next one.
+    let id: ReturnType<typeof setTimeout>
+    const frame = () => {
       const t = Date.now()
       if (t >= next.current) {
         bursts.current = [...bursts.current.filter((b) => t - b.at <= ERUPTION.LIFE_MS), burst(t, crater, Math.random)]
         next.current = t + nextBurstIn(Math.random)
       }
       setNow(t)
-    }, 70)
-    return () => clearInterval(id)
+      id = setTimeout(frame, nextFrameIn(bursts.current, t, next.current))
+    }
+    frame()
+    return () => clearTimeout(id)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focused])
 

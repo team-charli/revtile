@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { T } from '../art/sprites.generated'
-import { type Dino, type Geometry, mount, step, xAt, yAt } from './brain'
+import { type Dino, type Geometry, mount, nextTickIn, step, xAt, yAt } from './brain'
 
 /** A tile 360 x 160 px, the dinosaur 60 x 40 px, the figure centred at x 80..240, y 40..80. */
 const GEO: Geometry = { W: 360, H: 160, w: 60, h: 40, figureLeft: 80, figureRight: 240, figureTop: 40, figureBottom: 80 }
@@ -191,3 +191,15 @@ describe('a tapped dinosaur scurries', () => {
   })
 })
 
+
+describe('idle dinosaurs cost nothing', () => {
+  it('ticks fast only while something moves; a waiting or absent dinosaur sleeps until its next moment', () => {
+    const home = mount(0, GEO, low)
+    expect(nextTickIn(home, 0)).toBe(2500)
+    const walking = tick(home, 2500)
+    expect(nextTickIn(walking, 2600)).toBe(T.RUN_STEP_MS)
+    const fled = step(walking, { kind: 'tapDino' }, 2700, GEO, low)
+    const gone = until(fled, 2750, 'gone', 5000)
+    expect(nextTickIn(gone.d, gone.at)).toBeGreaterThan(100_000)
+  })
+})

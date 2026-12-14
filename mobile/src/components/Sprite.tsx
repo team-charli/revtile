@@ -1,5 +1,5 @@
 /** One sprite from the dashboard's table, drawn as SVG rects (one per horizontal colour run). */
-import { useMemo } from 'react'
+import { memo, useMemo } from 'react'
 import Svg, { G, Rect } from 'react-native-svg'
 import { COLORS, SPRITES, type Sprite as SpriteDef } from '../art/sprites.generated'
 
@@ -35,7 +35,8 @@ export function sizeOf(s: SpriteDef): { w: number; h: number } {
   return { w, h }
 }
 
-export function Sprite({ name, px, jaw = 'closed', legShift = 0, flip = false }: { name: string; px: number; jaw?: 'closed' | 'open'; legShift?: number; flip?: boolean }) {
+/** Memoised: a sprite redraws only when its frame (jaw, legs, facing) changes, not on every position tick. */
+export const Sprite = memo(function Sprite({ name, px, jaw = 'closed', legShift = 0, flip = false }: { name: string; px: number; jaw?: 'closed' | 'open'; legShift?: number; flip?: boolean }) {
   const s = SPRITES[name]
   const drawn = useMemo(() => {
     if (!s) return null
@@ -58,4 +59,4 @@ export function Sprite({ name, px, jaw = 'closed', legShift = 0, flip = false }:
       <G>{(jaw === 'open' ? drawn.open : drawn.closed).map(rect)}</G>
     </Svg>
   )
-}
+})

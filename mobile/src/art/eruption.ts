@@ -53,3 +53,9 @@ export function particlesAt(bursts: readonly Burst[], now: number): Particle[] {
 export function nextBurstIn(rand: () => number): number {
   return ERUPTION.EVERY_MIN_MS + rand() * (ERUPTION.EVERY_MAX_MS - ERUPTION.EVERY_MIN_MS)
 }
+
+/** How long the volcano may sleep: a frame while lava flies, otherwise until the next burst. */
+export function nextFrameIn(bursts: readonly Burst[], now: number, nextBurstAt: number): number {
+  if (bursts.some((b) => now >= b.at && now - b.at <= ERUPTION.LIFE_MS)) return 70
+  return Math.max(70, nextBurstAt - now)
+}
