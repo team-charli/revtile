@@ -1,4 +1,5 @@
 import { Hono } from 'hono'
+import { adminRoutes } from './admin'
 import { appleRoutes } from './apple/routes'
 import { entitlementFor, renewalLagHours, tokensMatch } from './entitlement'
 import type { Env } from './env'
@@ -22,6 +23,7 @@ export function createApp(opts: AppOptions = {}): Hono<{ Bindings: Env }> {
     return c.json(entitlementFor(subs, now(), renewalLagHours(c.env.RENEWAL_LAG_HOURS)))
   })
 
+  app.route('/admin', adminRoutes(opts))
   app.route('/apple', appleRoutes(opts))
   app.route('/google', googleRoutes(opts))
   app.route('/stripe', stripeRoutes(opts))

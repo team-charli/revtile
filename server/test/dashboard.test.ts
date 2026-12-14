@@ -142,8 +142,11 @@ describe('D1 datasets from SQLite', () => {
     try {
       cpSync(DASHBOARD, dir, { recursive: true, filter: (src) => !src.includes('node_modules') })
       const t = JSON.parse(readFileSync(join(dir, 'datasets.template.json'), 'utf8')) as { datasets: Record<string, unknown> }
-      t.datasets.evil = { title: 'x', description: 'x', connector: 'Cloudflare', sql: 'DELETE FROM events' }
+      t.datasets.evil = { title: 'x', description: 'x', connector: 'Cloudflare' }
       writeFileSync(join(dir, 'datasets.template.json'), JSON.stringify(t))
+      const q = JSON.parse(readFileSync(join(dir, 'datasets-sql.json'), 'utf8')) as { datasets: Record<string, string> }
+      q.datasets.evil = 'DELETE FROM events'
+      writeFileSync(join(dir, 'datasets-sql.json'), JSON.stringify(q))
       const evil = dashboardRoutes({ db, password: PASSWORD, dashboardDir: dir })
       const res = await evil.request('/dashboard/api/datasets/evil', { headers: auth() })
       expect(res.status).toBe(500)

@@ -17,6 +17,7 @@ type ProcessEnv = Record<string, string | undefined>
 
 /** Every string the Worker reads from its bindings, by name. */
 const WORKER_VARS = [
+  'ADMIN_TOKEN',
   'REVTILE_URL',
   'RENEWAL_LAG_HOURS',
   'POSTHOG_HOST',
@@ -32,13 +33,14 @@ const WORKER_VARS = [
   'GOOGLE_PUBSUB_SUBSCRIPTION',
   'STRIPE_SECRET_KEY',
   'STRIPE_WEBHOOK_SECRET',
-] as const satisfies readonly Exclude<keyof Env, 'DB' | 'ENTITLEMENT_TOKEN'>[]
+] as const satisfies readonly Exclude<keyof Env, 'DB' | 'ENTITLEMENT_TOKEN' | 'REVTILE_MODE'>[]
 
 /** The Worker's `Env` from process environment variables: what Wrangler's
  *  bindings and secrets are in Raptor Mode. An empty variable counts as unset,
- *  so a blank line in `.env` never half-enables a store. */
+ *  so a blank line in `.env` never half-enables a store. REVTILE_MODE is always
+ *  `triceratops` here: this is the Bun server, whatever the environment says. */
 export function envFromProcess(db: D1Database, p: ProcessEnv = process.env): Env {
-  const env: Env = { DB: db, ENTITLEMENT_TOKEN: p.ENTITLEMENT_TOKEN?.trim() ?? '' }
+  const env: Env = { DB: db, ENTITLEMENT_TOKEN: p.ENTITLEMENT_TOKEN?.trim() ?? '', REVTILE_MODE: 'triceratops' }
   for (const name of WORKER_VARS) {
     const value = p[name]
     if (value !== undefined && value.trim() !== '') env[name] = value

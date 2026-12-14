@@ -7,8 +7,10 @@
  *     --stripe-prefix <posthog stripe source prefix> [--apple-prefix <prefix>] --out <dir>
  *
  * Sources (this folder): meta.json ({title}), params.json ({window}), datasets.template.json
- * (the D1 call template, the PostHog call template and every dataset's SQL or HogQL),
- * index.html, revtile-logic.js, revtile-art.js (the pixel sprites and the dinosaurs) and revtile.js.
+ * (the D1 call template, the PostHog call template, every dataset's title and description and
+ * the PostHog datasets' HogQL), datasets-sql.json (the D1 datasets' SQL, shared with the Worker's
+ * admin API and the Triceratops server), index.html, revtile-logic.js, revtile-art.js (the pixel
+ * sprites and the dinosaurs) and revtile.js.
  *
  * Output: one JSON file per store document, named after its path with the slash as an
  * underscore, each holding exactly what one artifact-store `set` takes:
@@ -97,11 +99,22 @@ export function assertRead(sql: string, id: string): void {
   }
 }
 
+/** The D1 datasets' SQL by id, from datasets-sql.json: the one copy the Worker's admin API
+ *  and the Triceratops server read too. */
+export function readDatasetSql(dir: string = HERE): Record<string, string> {
+  const raw: unknown = JSON.parse(readFileSync(join(dir, 'datasets-sql.json'), 'utf8'))
+  if (!isRecord(raw) || !isRecord(raw.datasets)) throw new Error('datasets-sql.json needs datasets')
+  const out: Record<string, string> = {}
+  for (const [id, sql] of Object.entries(raw.datasets)) out[id] = str(sql, `datasets-sql.json ${id}`)
+  return out
+}
+
 export function buildDocs(args: Omit<Args, 'out'>, dir: string = HERE): Doc[] {
   const read = (name: string): string => readFileSync(join(dir, name), 'utf8')
   const meta: unknown = JSON.parse(read('meta.json'))
   const params: unknown = JSON.parse(read('params.json'))
   const template: unknown = JSON.parse(read('datasets.template.json'))
+  const sqlById = readDatasetSql(dir)
   if (!isRecord(meta) || typeof meta.title !== 'string') throw new Error('meta.json needs a title')
   if (!isRecord(params) || typeof params.window !== 'number') throw new Error('params.json needs a numeric window')
   if (!isRecord(template) || !isRecord(template.cloudflare) || !isRecord(template.posthog) || !isRecord(template.datasets)) {
@@ -127,7 +140,7 @@ export function buildDocs(args: Omit<Args, 'out'>, dir: string = HERE): Doc[] {
     const description = str(raw.description, `dataset ${id} description`)
     let data: Record<string, Json>
     if (raw.connector === 'Cloudflare') {
-      const sql = fill(str(raw.sql, `dataset ${id} sql`), ids)
+      const sql = fill(str(sqlById[id], `dataset ${id} sql (datasets-sql.json)`), ids)
       assertRead(sql, id)
       const code = fill(cfCode, { ...ids, SQL: JSON.stringify(sql) })
       data = {

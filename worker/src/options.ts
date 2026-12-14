@@ -8,4 +8,6 @@ export interface AppOptions {
   fetcher?: typeof fetch
   /** Milliseconds since epoch. Default: Date.now. */
   now?: () => number
+  /** The D1 datasets' SQL by id, for the admin API. Default: dashboard/datasets-sql.json. */
+  datasetSql?: Record<string, string>
 }

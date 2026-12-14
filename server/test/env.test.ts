@@ -6,8 +6,8 @@ import { d1, freshDb } from './helpers'
 describe('envFromProcess', () => {
   it("carries the Worker's variables, the database and the token, and leaves out blank ones and strangers", () => {
     const db = d1(freshDb())
-    const env = envFromProcess(db, { ENTITLEMENT_TOKEN: ' tok ', STRIPE_SECRET_KEY: 'sk_test_x', STRIPE_WEBHOOK_SECRET: '', POSTHOG_HOST: '   ', HOME: '/root', DASHBOARD_PASSWORD: 'pw' })
-    expect(env).toEqual({ DB: db, ENTITLEMENT_TOKEN: 'tok', STRIPE_SECRET_KEY: 'sk_test_x' })
+    const env = envFromProcess(db, { ENTITLEMENT_TOKEN: ' tok ', STRIPE_SECRET_KEY: 'sk_test_x', STRIPE_WEBHOOK_SECRET: '', POSTHOG_HOST: '   ', HOME: '/root', DASHBOARD_PASSWORD: 'pw', ADMIN_TOKEN: 'adm', REVTILE_MODE: 'raptor' })
+    expect(env).toEqual({ DB: db, ENTITLEMENT_TOKEN: 'tok', STRIPE_SECRET_KEY: 'sk_test_x', ADMIN_TOKEN: 'adm', REVTILE_MODE: 'triceratops' })
   })
 
   it('answers an empty token when none is set, which /entitlement refuses', () => {

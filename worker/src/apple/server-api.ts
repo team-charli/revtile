@@ -50,10 +50,16 @@ export async function appleServerApiToken(env: Env, nowMs: number = Date.now()):
   return `${signingInput}.${base64url(new Uint8Array(sig))}`
 }
 
-async function call(env: Env, sandbox: boolean, method: 'GET' | 'POST', path: string, fetcher: typeof fetch): Promise<unknown> {
+async function call(env: Env, sandbox: boolean, method: 'GET' | 'POST', path: string, fetcher: typeof fetch, body?: unknown): Promise<unknown> {
   const url = `${sandbox ? APPLE_API_SANDBOX : APPLE_API_PRODUCTION}${path}`
-  const res = await fetcher(url, { method, headers: { Authorization: `Bearer ${await appleServerApiToken(env)}` } })
-  if (!res.ok) throw new Error(`App Store Server API ${method} ${path} answered ${res.status}`)
+  const headers: Record<string, string> = { Authorization: `Bearer ${await appleServerApiToken(env)}` }
+  const init: RequestInit = { method, headers }
+  if (body !== undefined) {
+    headers['Content-Type'] = 'application/json'
+    init.body = JSON.stringify(body)
+  }
+  const res = await fetcher(url, init)
+  if (!res.ok) throw new Error(`App Store Server API ${method} ${path.replace(/\?.*$/, '')} answered ${res.status}`)
   return res.json()
 }
 
@@ -111,4 +117,28 @@ export async function getTestNotificationStatus(env: Env, token: string, sandbox
   const body = await call(env, sandbox, 'GET', `/inApps/v1/notifications/test/${encodeURIComponent(token)}`, fetcher)
   if (!isRecord(body) || typeof body.signedPayload !== 'string') throw new Error('Apple answered without a signedPayload')
   return body.signedPayload
+}
+
+export interface NotificationHistoryPage {
+  /** Each notification's `signedPayload`, exactly as Apple delivered it. */
+  signedPayloads: string[]
+  /** The token for the next page; null on the last. */
+  paginationToken: string | null
+}
+
+/** `POST /inApps/v1/notifications/history`: one page of the notifications Apple
+ *  sent (or tried to send) between `startDate` and `endDate`, epoch milliseconds. */
+export async function getNotificationHistory(
+  env: Env,
+  window: { startDate: number; endDate: number; paginationToken?: string | null },
+  sandbox: boolean,
+  fetcher: typeof fetch = fetch,
+): Promise<NotificationHistoryPage> {
+  const query = window.paginationToken ? `?paginationToken=${encodeURIComponent(window.paginationToken)}` : ''
+  const body = await call(env, sandbox, 'POST', `/inApps/v1/notifications/history${query}`, fetcher, { startDate: window.startDate, endDate: window.endDate })
+  if (!isRecord(body)) throw new Error('Apple answered the notification history with no object')
+  const items = Array.isArray(body.notificationHistory) ? body.notificationHistory : []
+  const signedPayloads = items.flatMap((item) => (isRecord(item) && typeof item.signedPayload === 'string' ? [item.signedPayload] : []))
+  const more = body.hasMore === true && typeof body.paginationToken === 'string' && body.paginationToken !== ''
+  return { signedPayloads, paginationToken: more ? String(body.paginationToken) : null }
 }

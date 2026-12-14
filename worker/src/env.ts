@@ -3,6 +3,11 @@
 export interface Env {
   DB: D1Database
   ENTITLEMENT_TOKEN: string
+  /** Bearer token for the admin API at /admin/* (the `revtile` CLI's key): every
+   *  admin route answers 404 while it is unset. Never the ENTITLEMENT_TOKEN. */
+  ADMIN_TOKEN?: string
+  /** `triceratops` when the Bun server runs this app (it sets it); unset, Raptor Mode on Cloudflare. */
+  REVTILE_MODE?: string
   /** This Worker's public URL, for the reconcile's check that Stripe still points here. */
   REVTILE_URL?: string
   /** Hours an auto-renewing row stays paying past its period end while the renewal is on its way (default 24; "0" turns it off). */

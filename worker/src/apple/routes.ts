@@ -58,6 +58,101 @@ async function verified(jws: string, anchor: Uint8Array | undefined, what: strin
 
 const unauthorized = (c: AppleContext) => c.json({ error: 'unauthorized' }, 401)
 
+/** What became of one signed notification. */
+export type AppleNotificationOutcome =
+  /** Not verified as Apple's, or not for this app: nothing written. */
+  | { kind: 'unauthorized' }
+  /** Verified but not in the shape Apple documents: nothing written. */
+  | { kind: 'malformed'; message: string }
+  /** Verified, and about nothing RevTile records (a TEST, a SUMMARY, a one-off purchase). */
+  | { kind: 'nothing' }
+  /** Recorded; `duplicate` when its payload hash was already in the ledger. */
+  | { kind: 'recorded'; duplicate: boolean }
+
+export interface ProcessAppleOptions extends Pick<AppOptions, 'appleTrustAnchorDer' | 'fetcher'> {
+  now: () => number
+  /** Note the Apple pipe as seen (default true). A replay of Apple's
+   *  notification history passes false: it proves nothing about delivery. */
+  markPipeSeen?: boolean
+}
+
+/** One App Store Server Notification V2 `signedPayload`, verified and recorded:
+ *  what POST /apple/notifications does with its body, and what the admin
+ *  import replays Apple's notification history through. The ledger key is the
+ *  SHA-256 of the signed payload, so a notification replayed is a duplicate. */
+export async function processAppleNotification(
+  env: Env,
+  ctx: Pick<ExecutionContext, 'waitUntil'>,
+  signedPayload: string,
+  opts: ProcessAppleOptions,
+): Promise<AppleNotificationOutcome> {
+  const bundleId = env.APPLE_BUNDLE_ID
+  const anchor = opts.appleTrustAnchorDer
+  const unauthorizedOutcome: AppleNotificationOutcome = { kind: 'unauthorized' }
+  const outer = await verified(signedPayload, anchor, 'notification')
+  if (!outer) return unauthorizedOutcome
+  let notification
+  try {
+    notification = parseNotification(outer)
+  } catch (err) {
+    if (err instanceof AppleShapeError) return { kind: 'malformed', message: err.message }
+    throw err
+  }
+  const kind = notification.subtype ? `${notification.notificationType}/${notification.subtype}` : notification.notificationType
+  const pipeSeen = async () => {
+    if (opts.markPipeSeen !== false) await d1Store(env.DB).markPipeSeen('apple', kind, isoUtc(opts.now()))
+  }
+  const data = notification.data
+  if (!data) {
+    // Signed by Apple but about no one subscription (a SUMMARY, an external
+    // purchase token): proof the pipe works, nothing to record.
+    await pipeSeen()
+    console.log(`revtile: Apple ${kind} carries no data; nothing to record`)
+    return { kind: 'nothing' }
+  }
+  if (data.bundleId !== bundleId) {
+    console.warn(`revtile: Apple notification for bundle ${String(data.bundleId)} refused`)
+    return unauthorizedOutcome
+  }
+  await pipeSeen()
+
+  const signedTx = data.signedTransactionInfo
+  if (!signedTx) {
+    console.log(`revtile: Apple ${notification.notificationType} carries no transaction; nothing to record`)
+    return { kind: 'nothing' }
+  }
+  const txPayload = await verified(signedTx, anchor, 'transaction')
+  if (!txPayload) return unauthorizedOutcome
+  const signedRenewal = data.signedRenewalInfo
+  const renewalPayload = signedRenewal ? await verified(signedRenewal, anchor, 'renewal info') : null
+  if (signedRenewal && !renewalPayload) return unauthorizedOutcome
+
+  let tx: AppleTransactionInfo
+  let renewal
+  try {
+    tx = parseTransaction(txPayload)
+    renewal = renewalPayload ? parseRenewal(renewalPayload) : null
+  } catch (err) {
+    if (err instanceof AppleShapeError) return { kind: 'malformed', message: err.message }
+    throw err
+  }
+  if (tx.bundleId !== bundleId) return unauthorizedOutcome
+  if (renewal && renewal.originalTransactionId !== tx.originalTransactionId) return unauthorizedOutcome
+
+  if (tx.type !== AUTO_RENEWABLE) {
+    console.log(`revtile: Apple ${notification.notificationType} for a ${tx.type}; RevTile tracks subscriptions only`)
+    return { kind: 'nothing' }
+  }
+
+  const change = appleChange(notification, tx, renewal, await sha256Hex(signedPayload), await priorOf(env.DB, tx.originalTransactionId))
+  if (!change) {
+    console.log(`revtile: Apple ${kind} changes nothing RevTile records`)
+    return { kind: 'nothing' }
+  }
+  const result = await recordChange(env, ctx, change.sub, change.event, opts.fetcher)
+  return { kind: 'recorded', duplicate: result.duplicate }
+}
+
 export function appleRoutes(opts: AppOptions): Hono<{ Bindings: Env }> {
   const app = new Hono<{ Bindings: Env }>()
   const anchor = opts.appleTrustAnchorDer
@@ -71,71 +166,20 @@ export function appleRoutes(opts: AppOptions): Hono<{ Bindings: Env }> {
 
   /** App Store Server Notifications V2: `{ signedPayload }`. */
   app.post('/notifications', async (c) => {
-    const bundleId = c.env.APPLE_BUNDLE_ID
     const body = await bodyField(c, 'signedPayload')
     const signedPayload = body?.signedPayload
     if (typeof signedPayload !== 'string') return unauthorized(c)
-
-    const outer = await verified(signedPayload, anchor, 'notification')
-    if (!outer) return unauthorized(c)
-    let notification
-    try {
-      notification = parseNotification(outer)
-    } catch (err) {
-      if (err instanceof AppleShapeError) return c.json({ error: err.message }, 400)
-      throw err
+    const outcome = await processAppleNotification(c.env, c.executionCtx, signedPayload, { ...opts, now })
+    switch (outcome.kind) {
+      case 'unauthorized':
+        return unauthorized(c)
+      case 'malformed':
+        return c.json({ error: outcome.message }, 400)
+      case 'nothing':
+        return c.json({ received: true })
+      case 'recorded':
+        return c.json({ received: true, duplicate: outcome.duplicate })
     }
-    const kind = notification.subtype ? `${notification.notificationType}/${notification.subtype}` : notification.notificationType
-    const pipeSeen = () => d1Store(c.env.DB).markPipeSeen('apple', kind, isoUtc(now()))
-    const data = notification.data
-    if (!data) {
-      // Signed by Apple but about no one subscription (a SUMMARY, an external
-      // purchase token): proof the pipe works, nothing to record.
-      await pipeSeen()
-      console.log(`revtile: Apple ${kind} carries no data; nothing to record`)
-      return c.json({ received: true })
-    }
-    if (data.bundleId !== bundleId) {
-      console.warn(`revtile: Apple notification for bundle ${String(data.bundleId)} refused`)
-      return unauthorized(c)
-    }
-    await pipeSeen()
-
-    const signedTx = data.signedTransactionInfo
-    if (!signedTx) {
-      console.log(`revtile: Apple ${notification.notificationType} carries no transaction; nothing to record`)
-      return c.json({ received: true })
-    }
-    const txPayload = await verified(signedTx, anchor, 'transaction')
-    if (!txPayload) return unauthorized(c)
-    const signedRenewal = data.signedRenewalInfo
-    const renewalPayload = signedRenewal ? await verified(signedRenewal, anchor, 'renewal info') : null
-    if (signedRenewal && !renewalPayload) return unauthorized(c)
-
-    let tx: AppleTransactionInfo
-    let renewal
-    try {
-      tx = parseTransaction(txPayload)
-      renewal = renewalPayload ? parseRenewal(renewalPayload) : null
-    } catch (err) {
-      if (err instanceof AppleShapeError) return c.json({ error: err.message }, 400)
-      throw err
-    }
-    if (tx.bundleId !== bundleId) return unauthorized(c)
-    if (renewal && renewal.originalTransactionId !== tx.originalTransactionId) return unauthorized(c)
-
-    if (tx.type !== AUTO_RENEWABLE) {
-      console.log(`revtile: Apple ${notification.notificationType} for a ${tx.type}; RevTile tracks subscriptions only`)
-      return c.json({ received: true })
-    }
-
-    const change = appleChange(notification, tx, renewal, await sha256Hex(signedPayload), await priorOf(c.env.DB, tx.originalTransactionId))
-    if (!change) {
-      console.log(`revtile: Apple ${kind} changes nothing RevTile records`)
-      return c.json({ received: true })
-    }
-    const result = await recordChange(c.env, c.executionCtx, change.sub, change.event, opts.fetcher)
-    return c.json({ received: true, duplicate: result.duplicate })
   })
 
   /** The app, after a StoreKit 2 purchase: `{ signedTransaction, userId? }`. */

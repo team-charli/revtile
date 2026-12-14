@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { Script, createContext, runInContext, runInNewContext } from 'node:vm'
 import { Window } from 'happy-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { assertRead, buildDocs, fileNameOf, parseArgs } from '../build-docs'
+import { assertRead, buildDocs, fileNameOf, parseArgs, readDatasetSql } from '../build-docs'
 
 type Win = { days: number; start: string; end: string; prevStart: string; prevEnd: string }
 type Row = Record<string, string | number | null>
@@ -551,6 +551,7 @@ function datasetsOf(t: unknown): Record<string, Record<string, unknown>> {
   return out
 }
 const DATASETS = datasetsOf(template)
+const SQL = readDatasetSql()
 
 describe('page structure', () => {
   const CALCS = [...page.calcs.keys()]
@@ -607,7 +608,7 @@ describe('page structure', () => {
     expect(css).toContain('@media (prefers-reduced-motion: no-preference)')
   })
   it('names nothing of the app it was ported from', () => {
-    for (const text of [html, js, source('revtile-logic.js'), source('revtile-art.js'), source('datasets.template.json')]) {
+    for (const text of [html, js, source('revtile-logic.js'), source('revtile-art.js'), source('datasets.template.json'), source('datasets-sql.json')]) {
       expect(text).not.toMatch(/charli|supabase|learner|replay|crawler|beta_|account_type|ekwgod|artifact\//i)
     }
   })
@@ -621,12 +622,16 @@ describe('the datasets template', () => {
   })
   it('every D1 query only reads, counts production only, and caps its lists at 5,000', () => {
     for (const id of ['live', 'subscriptions', 'events']) {
-      const sql = String(DATASETS[id]?.sql)
+      const sql = String(SQL[id])
       expect(() => assertRead(sql, id)).not.toThrow()
       expect(sql, id).toContain("environment = 'production'")
     }
-    expect(String(DATASETS.subscriptions?.sql)).toMatch(/LIMIT 5000$/)
-    expect(String(DATASETS.events?.sql)).toMatch(/LIMIT 5000$/)
+    expect(String(SQL.subscriptions)).toMatch(/LIMIT 5000$/)
+    expect(String(SQL.events)).toMatch(/LIMIT 5000$/)
+  })
+  it('keeps the D1 SQL in one place: datasets-sql.json holds every D1 dataset and nothing else, the template none', () => {
+    expect(Object.keys(SQL).sort()).toEqual(['events', 'live', 'subscriptions'])
+    for (const id of ['live', 'subscriptions', 'events']) expect(DATASETS[id], id).not.toHaveProperty('sql')
   })
   it('the read check refuses a write', () => {
     expect(() => assertRead('DELETE FROM events', 'x')).toThrow('SELECT or WITH')

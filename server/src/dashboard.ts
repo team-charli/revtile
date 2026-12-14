@@ -6,7 +6,8 @@
  *   GET /dashboard/<file>           the page's own scripts and dash-runtime.js, nothing else
  *   GET /dashboard/api/datasets/:id { status: 'ok', columns, rows } | { status: 'missing' | 'error', message }
  *
- * Datasets come from dashboard/datasets.template.json. A D1 one runs its SQL against the
+ * Datasets come from dashboard/datasets.template.json, the D1 ones' SQL from
+ * dashboard/datasets-sql.json (the copy the Worker's admin API runs too). A D1 one runs its SQL against the
  * SQLite file, read-only: one SELECT or WITH, no statement separator, no write keyword, and
  * PRAGMA query_only on while it runs. A PostHog one sends its HogQL to PostHog's query API
  * when the server has a personal API key and a project id, and answers `missing` when not, so
@@ -21,6 +22,10 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Hono } from 'hono'
 import type { Context } from 'hono'
+import { wrapPage } from '../../dashboard/page'
+import { readOnlyProblem } from '../../worker/src/read-only'
+
+export { readOnlyProblem }
 
 export interface PosthogConfig {
   host: string
@@ -64,18 +69,6 @@ function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
 }
 
-/** One read: a single SELECT or WITH … SELECT, no statement separator, no write keyword. */
-export function readOnlyProblem(sql: string): string | null {
-  const s = sql.trim()
-  if (!/^(SELECT|WITH)\b/i.test(s)) return 'the query must start with SELECT or WITH'
-  const scrubbed = s.replace(/'(?:[^']|'')*'/g, "''").replace(/"(?:[^"]|"")*"/g, '""')
-  if (scrubbed.includes(';')) return 'the query must be one statement'
-  if (/\b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|REPLACE|ATTACH|DETACH|PRAGMA|VACUUM|REINDEX|TRUNCATE|GRANT|UPSERT)\b/i.test(scrubbed)) {
-    return 'the query must only read'
-  }
-  return null
-}
-
 /** Runs one read against the SQLite file with PRAGMA query_only on, so SQLite itself refuses a write. */
 export function runRead(db: Database, sql: string): Answer {
   const problem = readOnlyProblem(sql)
@@ -108,10 +101,14 @@ function fill(text: string, values: Record<string, string>): string {
 export function readDatasets(dashboardDir: string): Map<string, Dataset> {
   const raw: unknown = JSON.parse(readFileSync(join(dashboardDir, 'datasets.template.json'), 'utf8'))
   if (!isRecord(raw) || !isRecord(raw.datasets)) throw new Error('datasets.template.json needs datasets')
+  const shared: unknown = JSON.parse(readFileSync(join(dashboardDir, 'datasets-sql.json'), 'utf8'))
+  if (!isRecord(shared) || !isRecord(shared.datasets)) throw new Error('datasets-sql.json needs datasets')
+  const sqlById = shared.datasets
   const out = new Map<string, Dataset>()
   for (const [id, d] of Object.entries(raw.datasets)) {
     if (!isRecord(d)) continue
-    if (d.connector === 'Cloudflare' && typeof d.sql === 'string') out.set(id, { kind: 'd1', sql: d.sql })
+    const sql = sqlById[id]
+    if (d.connector === 'Cloudflare' && typeof sql === 'string') out.set(id, { kind: 'd1', sql })
     else if (d.connector === 'PostHog' && typeof d.query === 'string') out.set(id, { kind: 'posthog', query: d.query })
   }
   return out
@@ -165,45 +162,11 @@ export function passwordMatches(header: string | undefined, password: string): b
   return timingSafeEqual(sha(decoded.slice(colon + 1)), sha(password))
 }
 
-function escapeAttr(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-}
-function escapeText(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-}
-
-/** The page as the Claude host would mount it: a full document, a black ground, the runtime first. */
+/** The page as the Claude host would mount it: a full document, a black ground, the runtime first
+ *  (the wrapping itself lives in dashboard/page.ts, shared with `revtile dashboard`). */
 export function pageDocument(dashboardDir: string): string {
-  const read = (name: string): string => readFileSync(join(dashboardDir, name), 'utf8')
-  const page = read('index.html')
-  let title = 'RevTile'
-  let params = '{}'
-  try { const m: unknown = JSON.parse(read('meta.json')); if (isRecord(m) && typeof m.title === 'string') title = m.title } catch { /* default */ }
-  try { const p: unknown = JSON.parse(read('params.json')); if (isRecord(p)) params = JSON.stringify(p) } catch { /* none */ }
-  const runtime = `<script src="dash-runtime.js" data-params="${escapeAttr(params)}"></script>\n`
-  const at = page.search(/<script\b/i)
-  const body = at < 0 ? page + '\n' + runtime : page.slice(0, at) + runtime + page.slice(at)
-  return [
-    '<!DOCTYPE html>',
-    '<html lang="en">',
-    '<head>',
-    '<meta charset="utf-8">',
-    '<meta name="viewport" content="width=device-width, initial-scale=1">',
-    `<title>${escapeText(title)}</title>`,
-    '<style>',
-    '  html, body { margin: 0; background: #000; color: #fff; }',
-    '  #dash-root { max-width: 1280px; margin: 0 auto; padding: 12px; box-sizing: border-box; }',
-    '  .dash-skeleton { opacity: .6; }',
-    '</style>',
-    '</head>',
-    '<body>',
-    '<div id="dash-root">',
-    body,
-    '</div>',
-    '</body>',
-    '</html>',
-    '',
-  ].join('\n')
+  const read = (name: string): string | null => { try { return readFileSync(join(dashboardDir, name), 'utf8') } catch { return null } }
+  return wrapPage({ page: readFileSync(join(dashboardDir, 'index.html'), 'utf8'), meta: read('meta.json'), params: read('params.json') })
 }
 
 export function dashboardRoutes(opts: DashboardOptions): Hono {
