@@ -380,10 +380,10 @@
     const t = rowOf('window_tiles', 0);
     if (!t) { e.style.width = '0'; return; }
     let share = null;
-    if (e.dataset.field === 'mrr_share') {
+    if (e.dataset.share === 'mrr') {
       const a = rowOf('apple_window', 0);
       share = a ? a.mrr_share : t.mrr_share_est;
-    } else if (e.dataset.field === 'bank_share') {
+    } else if (e.dataset.share === 'bank') {
       const a = rowOf('apple_window', 0);
       const s = rowOf('stripe_window', 0);
       const usd = (a ? Number(a.apple_usd) || 0 : 0) + (s ? Number(s.usd) || 0 : 0);
