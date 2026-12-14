@@ -1,0 +1,17 @@
+{
+  "name": "revtile-sample-backend",
+  "private": true,
+  "type": "module",
+  "description": "The sample app's server: the three calls a developer's backend makes to RevTile.",
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "bun check",
+    "start": "bun src/main.ts"
+  },
+  "dependencies": {
+    "hono": "^4.7.0"
+  },
+  "devDependencies": {
+    "@types/bun": "latest"
+  }
+}
