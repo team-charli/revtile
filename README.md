@@ -58,6 +58,9 @@ RevenueCat keeps more than custody. Its [Terms](https://www.revenuecat.com/terms
 
 RevTile is Charli Family Corporation's first open-source release. It is the setup [Charli](https://charli.chat) runs in production, packaged so you can run it too.
 
+
+The phone app adds one path: a notification's text goes from your server through Expo's push service to Apple (APNs) or Google (FCM). The app itself sends nothing to Charli; the optional demo is run by Charli Family Corporation and keeps a demo phone's record until it is unpaired, or 30 idle days.
+
 ## Install
 
 In Claude Code:
@@ -70,7 +73,7 @@ In Claude Code:
 
 `/revtile setup` asks which stores you sell on. It collects each store's credentials, creates your database, deploys your Worker, points each store's notifications at it, wires PostHog, creates your dashboard, and proves every pipe with a test notification. Plan on one sitting.
 
-## Three modes
+## Four modes
 
 **🦖 Raptor Mode** is the default, and it works out of the box. Everything is created for you:
 
@@ -92,6 +95,22 @@ open http://localhost:8787/dashboard/
 ```
 
 Each store still has to reach it, so it needs a public HTTPS address: your own domain behind a reverse proxy, or a tunnel. See [docs/triceratops.md](docs/triceratops.md). `/revtile setup --anywhere` walks it.
+
+**Trilobite Mode** is the phone app built yourself: the same open-source app under your own Apple, Google and Expo accounts, installed through TestFlight or Play internal testing, with nothing depending on Charli. Older than the dinosaurs, like building your own copy. See [docs/trilobite.md](docs/trilobite.md).
+
+## The phone app
+
+**RevTile** for iPhone and Android shows your RevTile's numbers and puts every sale on your lock screen: *"New subscriber 🦖 · Someone just started Starter (App Store) for $9.99."* It works with Raptor, Triceratops and Brontosaurus.
+
+```
+revtile phone          # prints a QR code: scan it with the RevTile app
+revtile phone list     # paired phones, notifications on, last push
+revtile products       # the names notifications use for your products
+```
+
+- Your server sends each notification through Expo's push service, which hands it to Apple or Google. Pairing gives the phone its own key, which `revtile phone revoke` takes back.
+- Brontosaurus owners report each sale to their RevTile with one call, `POST /admin/ingest` ([docs/brontosaurus.md](docs/brontosaurus.md#send-revtile-your-sales)).
+- The app's privacy policy: [charli.chat/revtile/privacy](https://charli.chat/revtile/privacy/).
 
 ## The CLI
 
@@ -164,7 +183,7 @@ docs/             art, the Brontosaurus and Triceratops guides, design and plans
 
 ## Coming later
 
-Phone apps, reading the same Worker or server through its admin API. Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md).
+A widget, and the dashboard's dinosaurs learning the phone's tricks (any corner, either side, one eager eater). Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

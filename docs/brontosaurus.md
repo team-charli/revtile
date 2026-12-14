@@ -33,3 +33,42 @@ Two Charli rules are worth stealing or avoiding on purpose. Charli keeps a 30-da
 ## Doing it
 
 Run `/revtile brontosaurus` in Claude Code. It asks where your subscriptions live, drafts each dataset's query against your schema, runs each one with you, and creates the dashboard with your queries in place of the D1 ones.
+
+## Send RevTile your sales
+
+For the phone app (and the ledger, the paying rule and the PostHog mirror), deploy the RevTile Worker with no store keys (`/revtile setup` steps 1 to 5, plus `ADMIN_TOKEN`). Then, wherever your backend records a subscription event, send it once:
+
+```
+POST <your RevTile>/admin/ingest
+Authorization: Bearer <ADMIN_TOKEN>
+{
+  "eventId": "your-unique-id-for-this-event",
+  "store": "apple" | "google_play" | "stripe",
+  "storeRef": "your id for the subscription",
+  "userId": "your user id",
+  "productId": "pro_monthly", "productName": "Pro",
+  "type": "started" | "trial_started" | "converted" | "renewed" | "canceled" | "uncanceled" | "billing_issue" | "recovered" | "expired" | "refunded",
+  "occurredAt": "2026-12-14T10:00:00Z",
+  "priceMicros": 9990000, "currency": "USD",
+  "environment": "production" | "sandbox",
+  "periodEnd": "2027-01-14T10:00:00Z"
+}
+```
+
+A retried `eventId` is a duplicate and never notifies twice. `status` and `autoRenew` may be given, and otherwise follow from `type`.
+
+```ts
+await fetch(`${REVTILE_URL}/admin/ingest`, {
+  method: 'POST',
+  headers: { Authorization: `Bearer ${ADMIN_TOKEN}`, 'Content-Type': 'application/json' },
+  body: JSON.stringify(event),
+})
+```
+
+```python
+requests.post(f"{REVTILE_URL}/admin/ingest", json=event, headers={"Authorization": f"Bearer {ADMIN_TOKEN}"}, timeout=10)
+```
+
+```
+curl -X POST "$REVTILE_URL/admin/ingest" -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' -d @event.json
+```

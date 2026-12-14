@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0, unreleased (ships when both store listings are live)
+
+- **RevTile for iPhone and Android.** Pair with `revtile phone` and a QR code; your RevTile's numbers on the phone; every sale on your lock screen through Expo's push service. The dinosaurs come from every side, one eats at once and the rest wander, and a volcano erupts.
+- **The server:** paired devices (`/admin/devices`, `/device/*`), a push on each new sale (never on imports), product display names (`/admin/products`), booked money per currency, Brontosaurus ingest (`POST /admin/ingest`), and a per-install demo (`POST /demo/pair`, the proof server only). Migration `0003_phone.sql`.
+- **The CLI:** `revtile phone` (pair, list, revoke, test) and `revtile products` (list, sync, name); `doctor` reports phones.
+- **Trilobite Mode:** build the phone app yourself (`docs/trilobite.md`).
+
 ## 1.2.2, 2026-12-14
 
 - The dinosaurs always move. The page no longer reads the system's reduce-motion setting, which on some Macs made the dinosaurs stand still, eat nothing, and vanish when tapped. There is no off switch.

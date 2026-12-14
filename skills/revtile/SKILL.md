@@ -43,6 +43,8 @@ Work through these in order. Each step says what it needs from the developer. Sk
 11. **The dashboard.** The developer needs Claude's **Cloudflare** connector and **PostHog** connector connected in claude.ai. Get the account id (`wrangler whoami`) and database id (`wrangler.jsonc`). Run `bun PLUGIN/dashboard/build-docs.ts --account <account id> --database <database id> --stripe-prefix <prefix> --out <tmp dir>`. Create an artifact from the **Claude Dashboard** type (type slug `7dfcf06e-b15d-4b48-aeaf-1d6edfc6d7a0`; with the claude-artifacts tools: `create_from_type`, then `db_write`; with Claude Code's built-in Artifact tool: create from that type, then ArtifactData `batch`), titled "RevTile", and write every document the build wrote, each in its own write when a call would pass 64 KB. Open it; the developer answers the two connector dialogs. Then read `data/users/<me>/check` and `runs` (see `/revtile runs`) until `check` says `passed` or the remaining fault is named. Save the URL and slug into `revtile.local.json`.
 12. **Prove it.** `/revtile doctor`. Each sold store should show its pipe seen: a store's test notification (Apple's, Play's "Send test notification", or `stripe trigger customer.subscription.created`) is recorded as a heartbeat even though it writes no subscription. Then tell the developer, in a few lines: the Worker URL, the dashboard link, how their app calls `GET /entitlement/<user id>` (the README's "Your app's side"), and which stores are off.
 
+13. **The phone** (any mode with a RevTile server). "Install RevTile from the App Store or Google Play." The pairing link holds the phone's key, so the developer runs `revtile phone` in their **own** terminal (after `revtile login <url>`) and scans the code with the app; Claude never runs it. Claude then polls `revtile phone list` (it prints no keys) until the phone shows notifications on, runs `revtile phone test`, and asks the developer to confirm it arrived. Then `revtile products sync`, and for each product still without a name (Apple ones always), ask the developer its name and run `revtile products name <id> "<name>"`.
+
 ## `/revtile setup --anywhere` (Triceratops Mode)
 
 For a developer who wants RevTile on their own server instead of Cloudflare. Follow `PLUGIN/docs/triceratops.md`:
@@ -73,3 +75,5 @@ Read the dashboard's `data/users/<me>/runs` and `check` documents (the id from `
 ## `/revtile brontosaurus`
 
 Follow `PLUGIN/docs/brontosaurus.md`: find where the developer's subscriptions live, draft each dataset's query on that connector returning the same columns, run each with them, then create the dashboard as in setup step 11 with those datasets in place of the D1 ones.
+
+For the phone app, a Brontosaurus owner deploys the RevTile Worker with no store keys (setup steps 1 to 5) and adds one call to their own backend wherever it records a sale: `POST <url>/admin/ingest` with the admin token (the docs' "Send RevTile your sales"). Then setup step 13.
