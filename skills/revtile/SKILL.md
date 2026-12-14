@@ -15,6 +15,10 @@ RevTile runs entirely on the developer's own accounts: their Cloudflare, their P
 
 The look is neon cartoon dinosaurs (kids' dino pajamas, never the Flintstones). In the terminal, one dino line per command at most (🦖 for good news, 🦕 for setup steps, 💀 for a dead pipe), never in place of a number. Plain words everywhere else.
 
+## The CLI
+
+When `revtile` is installed and logged in (`revtile login <worker or server URL>`, the developer types `ADMIN_TOKEN` at its hidden prompt), prefer it for reads: `revtile status`, `revtile who <id>`, `revtile doctor`, `revtile events`, `revtile import stripe`. `revtile dashboard` opens the browser dashboard without Claude. The scripts below remain for setup and for machines without the CLI.
+
 ## Rules
 
 - **Secrets never pass through argv, stdout or files in the repo.** Each goes to `wrangler secret put` by its stdin (`scripts/lib/args.ts putWorkerSecret`), or the developer types it into wrangler themselves. Never echo one back. Never write one into `revtile.local.json`, the dashboard, or a commit.
@@ -64,7 +68,7 @@ Open the dashboard URL from `revtile.local.json` (Claude Code's Artifact open, o
 
 ## `/revtile runs`
 
-Read the dashboard's `data/users/<me>/runs` and `check` documents (the id from `db_whoami`). `connect`, `reauth`, `declined` or `absent` on a dataset is the developer's connector: name it and say to connect it. `error` is the query: run the dataset's call yourself, read the error, fix the query in `PLUGIN/dashboard/datasets.template.json` if it is RevTile's fault, rebuild and rewrite that document.
+Read the dashboard's `data/users/<me>/runs` and `check` documents (the id from `db_whoami`). `connect`, `reauth`, `declined` or `absent` on a dataset is the developer's connector: name it and say to connect it. `error` is the query: run the dataset's call yourself, read the error, fix the query if it is RevTile's fault (a D1 dataset's SQL in `PLUGIN/dashboard/datasets-sql.json`, a PostHog one's HogQL in `PLUGIN/dashboard/datasets.template.json`), rebuild and rewrite that document.
 
 ## `/revtile brontosaurus`
 

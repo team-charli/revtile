@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0, 2026-12-14
+
+- **The `revtile` CLI.** `status`, `who`, `subs`, `events --follow`, `doctor`, `import stripe` and `import apple`, `export`, and `dashboard`, which opens the dashboard in your browser with no Claude needed. Install with `brew install team-charli/revtile/revtile`, `npm i -g revtile`, or a download from the release.
+- **The admin API** on the Worker and the Triceratops server (`/admin/*`, off until `ADMIN_TOKEN` is set), which the CLI reads.
+- **Importing existing subscribers:** every Stripe subscription, and Apple's notification history (up to 180 days in production).
+
 ## 1.1.0, 2026-12-14
 
 - **🦏 Triceratops Mode.** RevTile runs on any server with Bun or Docker, no Cloudflare needed: the same Worker code on Bun with one SQLite file, the reconcile on a 6-hour timer, and the same dashboard served at `/dashboard/` behind a password. `docker compose up -d`. See [docs/triceratops.md](docs/triceratops.md).

@@ -93,6 +93,30 @@ open http://localhost:8787/dashboard/
 
 Each store still has to reach it, so it needs a public HTTPS address: your own domain behind a reverse proxy, or a tunnel. See [docs/triceratops.md](docs/triceratops.md). `/revtile setup --anywhere` walks it.
 
+## The CLI
+
+`revtile` runs your RevTile from the terminal, in any mode.
+
+```
+brew install team-charli/revtile/revtile      # macOS and Linux
+npm i -g revtile                              # or: bunx revtile
+```
+
+There are also single-file downloads for macOS, Linux and Windows on each [release](https://github.com/team-charli/revtile/releases).
+
+```
+revtile login https://revtile.you.workers.dev   # asks for your ADMIN_TOKEN, never echoes it
+revtile status                                  # who just subscribed, who's paying, trials
+revtile who <user-id>                           # is this person paying, and their whole history
+revtile events --follow                         # subscribes, renewals and cancels as they land
+revtile import stripe                           # bring in subscribers you had before RevTile
+revtile dashboard                               # the dashboard in your browser, no Claude needed
+revtile doctor                                  # is every store still reaching you?
+revtile export --out revtile.csv                # every subscription and event
+```
+
+`revtile dashboard` serves the same pixel-dinosaur page from your own machine, reachable only from it, and opens your browser. Your token stays in the terminal, never in the page. The CLI reads your Worker or server through its admin API, which stays off until you set `ADMIN_TOKEN`.
+
 ## What you need
 
 | | Raptor Mode needs |
@@ -133,13 +157,14 @@ A subscription counts as paying while it is a production subscription in a live 
 skills/revtile/   the /revtile skill and its setup scripts
 worker/           the RevTile Worker (TypeScript, Hono, D1)
 server/           Triceratops Mode: the same Worker on Bun with SQLite, plus Docker
+cli/              the revtile command
 dashboard/        the dashboard's page, logic and datasets
 docs/             art, the Brontosaurus and Triceratops guides, design and plans
 ```
 
 ## Coming later
 
-A CLI and phone apps, reading the same Worker or server. Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md).
+Phone apps, reading the same Worker or server through its admin API. Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
