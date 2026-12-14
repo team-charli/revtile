@@ -115,4 +115,12 @@ describe('POST /admin/ingest', () => {
     await ingest(valid())
     expect(await productName(env.DB, 'stripe', 'pro_monthly')).toBe('Starter')
   })
+
+  it('a canceled (auto-renew off) on a trial keeps it a trial; a brand-new row still defaults', async () => {
+    await ingest(valid({ type: 'trial_started', eventId: 'e-trial', storeRef: 'sub_tr' }))
+    await ingest(valid({ type: 'canceled', eventId: 'e-cancel', storeRef: 'sub_tr' }))
+    const row = await env.DB.prepare("SELECT status, auto_renew FROM subscriptions WHERE store_ref = 'sub_tr'").first<{ status: string; auto_renew: number }>()
+    expect(row).toEqual({ status: 'trialing', auto_renew: 0 })
+  })
 })
+

@@ -181,7 +181,8 @@ export function playChange(
       occurredAt,
       priceMicros: eventPrice,
       currency: eventCurrency,
-      payloadHash,
+      // One charge per period, whichever message (a Pub/Sub push, its retry, or the reconcile) brings it.
+      payloadHash: CHARGED.has(type) ? `google_play:charge:${purchaseToken}:${periodEnd ?? 'none'}` : payloadHash,
     },
   }
 }

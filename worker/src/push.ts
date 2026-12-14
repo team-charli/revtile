@@ -28,6 +28,11 @@ function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
 }
 
+/** Expo puts the token in some error messages; RevTile never stores or prints one. */
+export function redactTokens(s: string): string {
+  return s.replace(/Expo(?:nent)?PushToken\[[^\]]*\]/g, 'ExpoPushToken[…]')
+}
+
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
 }
@@ -35,13 +40,15 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 function ticketOf(v: unknown): Ticket {
   if (!isRecord(v)) return { status: 'error', message: 'Expo answered no ticket for this device', error: null }
   if (v.status === 'ok') return { status: 'ok' }
-  const message = typeof v.message === 'string' ? v.message : 'Expo refused the push'
+  const message = redactTokens(typeof v.message === 'string' ? v.message : 'Expo refused the push')
   const error = isRecord(v.details) && typeof v.details.error === 'string' ? v.details.error : null
   return { status: 'error', message, error }
 }
 
-/** Sends one batch (≤ 100) and returns a ticket per message, in order. A failure of the whole request becomes an error ticket for each. */
-async function sendBatch(messages: Message[], fetcher: typeof fetch): Promise<Ticket[]> {
+/** Sends one batch (≤ 100) and returns a ticket per message, in order. A failure of the whole request becomes an error ticket for each.
+ *  Expo refuses a batch that mixes Expo projects (the store app and a Trilobite build on one server): it names each project's
+ *  tokens, and the batch is sent again one project at a time. */
+async function sendBatch(messages: Message[], fetcher: typeof fetch, split = true): Promise<Ticket[]> {
   const fail = (message: string): Ticket[] => messages.map(() => ({ status: 'error', message, error: null }))
   let res: Response
   try {
@@ -53,7 +60,25 @@ async function sendBatch(messages: Message[], fetcher: typeof fetch): Promise<Ti
   } catch (err) {
     return fail(`Expo could not be reached: ${errorText(err)}`)
   }
-  if (!res.ok) return fail(`Expo answered HTTP ${res.status}`)
+  if (!res.ok) {
+    let body: unknown = null
+    try { body = await res.json() } catch { /* not JSON */ }
+    const first = isRecord(body) && Array.isArray(body.errors) && isRecord(body.errors[0]) ? body.errors[0] : null
+    const code = first && typeof first.code === 'string' ? first.code : null
+    if (split && code === 'PUSH_TOO_MANY_EXPERIENCE_IDS' && first && isRecord(first.details)) {
+      const out: Ticket[] = messages.map(() => ({ status: 'error', message: 'Expo named no project for this device', error: null }))
+      for (const tokens of Object.values(first.details)) {
+        if (!Array.isArray(tokens)) continue
+        const idx = messages.map((m, i) => (tokens.includes(m.to) ? i : -1)).filter((i) => i >= 0)
+        if (!idx.length) continue
+        const tickets = await sendBatch(idx.map((i) => messages[i] as Message), fetcher, false)
+        idx.forEach((i, j) => { out[i] = tickets[j] ?? out[i] as Ticket })
+      }
+      return out
+    }
+    const message = first && typeof first.message === 'string' ? redactTokens(first.message) : null
+    return fail(`Expo answered HTTP ${res.status}${code ? ` ${code}` : ''}${message ? `: ${message}` : ''}`)
+  }
   let body: unknown
   try {
     body = await res.json()

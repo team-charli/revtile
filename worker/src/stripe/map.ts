@@ -165,6 +165,19 @@ function refundEndsAccess(subscription: Stripe.Subscription, refundedInvoiceId: 
  *  carries nothing RevTile records. `subscription` is the event's own object
  *  for `customer.subscription.*`, and the subscription the route retrieved
  *  for invoices, charges and Checkout Sessions. */
+/** One key per real thing, so a store's second word on it is a duplicate:
+ *  the start (the subscription event and the Checkout Session both announce it),
+ *  and each period's charge (the webhook and the reconcile can both record it). */
+export function stripeStartKey(subscriptionId: string): string {
+  return `stripe:start:${subscriptionId}`
+}
+export function stripeChargeKey(subscriptionId: string, periodEnd: string | null): string {
+  return `stripe:charge:${subscriptionId}:${periodEnd ?? 'none'}`
+}
+export function stripeConversionKey(subscription: Pick<Stripe.Subscription, 'id' | 'trial_end'>): string | null {
+  return subscription.trial_end ? `stripe:converted:${subscription.id}:${subscription.trial_end}` : null
+}
+
 export function stripeChange(
   event: Stripe.Event,
   subscription: Stripe.Subscription | null,
@@ -184,12 +197,12 @@ export function stripeChange(
   // A trial that ends in payment arrives twice (the subscription turning
   // trialing to active, and its first cycle invoice paid), in either order.
   // Both carry one key, so the conversion lands once, whichever comes first.
-  const conversionKey = subscription.trial_end ? `stripe:converted:${subscription.id}:${subscription.trial_end}` : payloadHash
+  const conversionKey = stripeConversionKey(subscription) ?? payloadHash
 
   switch (event.type) {
     case 'customer.subscription.created':
     case 'checkout.session.completed':
-      return ledger(subscription.status === 'trialing' ? 'trial_started' : 'started')
+      return ledger(subscription.status === 'trialing' ? 'trial_started' : 'started', sub.priceMicros, sub.currency, stripeStartKey(subscription.id))
 
     case 'customer.subscription.updated': {
       const type = updatedType(subscription, event.data.previous_attributes)
@@ -206,7 +219,7 @@ export function stripeChange(
       const currency = invoice.currency.toUpperCase()
       const paid = minorToMicros(invoice.amount_paid, currency)
       if (isTrialEndInvoice(invoice, subscription)) return ledger('converted', paid, currency, conversionKey)
-      return ledger('renewed', paid, currency)
+      return ledger('renewed', paid, currency, stripeChargeKey(subscription.id, sub.periodEnd))
     }
 
     case 'invoice.payment_failed':

@@ -9,7 +9,7 @@ import { getPubSubSubscription, getSubscriptionV2 } from './google/play-api'
 import { recordChange } from './record'
 import type { RevtileStore } from './store'
 import { retrieveSubscription, webhookEndpointStatus } from './stripe/client'
-import { subscriptionInput } from './stripe/map'
+import { stripeChargeKey, stripeConversionKey, subscriptionInput } from './stripe/map'
 import { isoUtc, type EventInput, type EventType, type StoreId, type Subscription, type SubscriptionInput } from './types'
 
 /** How long past its period end a live row may sit with no renewal before the
@@ -95,7 +95,10 @@ async function reread(env: Env, store: RevtileStore, row: Subscription, deps: Re
     event: {
       store: 'stripe', storeRef: row.storeRef, type, storeType: 'reconcile', occurredAt: nowIso,
       priceMicros: charged ? sub.priceMicros : null, currency: charged ? sub.currency : null,
-      payloadHash: `reconcile:stripe:${row.storeRef}:${sub.periodEnd ?? 'none'}:${sub.status}`,
+      // A charge carries the webhook's own key, so the late invoice.paid for this period is a duplicate.
+      payloadHash: type === 'renewed' ? stripeChargeKey(row.storeRef, sub.periodEnd)
+        : type === 'converted' ? (stripeConversionKey(live) ?? `reconcile:stripe:${row.storeRef}:${sub.periodEnd ?? 'none'}:${sub.status}`)
+        : `reconcile:stripe:${row.storeRef}:${sub.periodEnd ?? 'none'}:${sub.status}`,
     },
   }
 }

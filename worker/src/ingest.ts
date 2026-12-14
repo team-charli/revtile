@@ -40,7 +40,7 @@ function time(v: unknown): string | null {
   return Number.isFinite(ms) ? isoUtc(ms) : null
 }
 
-export type Ingest = { sub: SubscriptionInput; event: EventInput; productName: string | null }
+export type Ingest = { sub: SubscriptionInput; event: EventInput; productName: string | null; statusGiven: boolean }
 
 export async function parseIngest(body: unknown): Promise<Ingest | { error: string }> {
   if (!isRecord(body)) return { error: 'the body must be a JSON object' }
@@ -81,5 +81,10 @@ export async function parseIngest(body: unknown): Promise<Ingest | { error: stri
     },
     event: { store, storeRef, type, storeType: 'ingest', occurredAt, priceMicros, currency, payloadHash: await sha256Hex(`ingest:${eventId}`) },
     productName,
+    statusGiven: body.status !== undefined,
   }
 }
+
+/** Turning auto-renew off or on changes nothing about whether a row is trialing, active or in grace:
+ *  without an explicit status, those two keep the row's own. */
+export const KEEPS_STATUS: ReadonlySet<EventType> = new Set(['canceled', 'uncanceled'])

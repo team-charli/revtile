@@ -166,7 +166,7 @@ describe('POST /stripe/webhook: subscriptions', () => {
       price_micros: 59_990_000, currency: 'USD', environment: 'production',
     })
     expect(await events()).toEqual([
-      { type: 'started', store_type: 'customer.subscription.created', price_micros: 59_990_000, currency: 'USD', occurred_at: '2026-12-01T00:00:05Z', payload_hash: 'stripe:evt_created' },
+      { type: 'started', store_type: 'customer.subscription.created', price_micros: 59_990_000, currency: 'USD', occurred_at: '2026-12-01T00:00:05Z', payload_hash: 'stripe:start:sub_1' },
     ])
   })
 

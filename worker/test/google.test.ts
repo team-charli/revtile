@@ -205,7 +205,7 @@ describe('POST /google/rtdn', () => {
       environment: 'production',
     })
     const ev = await env.DB.prepare('SELECT * FROM events').first<{ type: string; store_type: string; payload_hash: string; price_micros: number; occurred_at: string }>()
-    expect(ev).toMatchObject({ type: 'started', store_type: 'SUBSCRIPTION_PURCHASED', payload_hash: 'google:msg-1', price_micros: 59_990_000, occurred_at: '2026-12-13T12:00:00Z' })
+    expect(ev).toMatchObject({ type: 'started', store_type: 'SUBSCRIPTION_PURCHASED', payload_hash: expect.stringMatching(/^google_play:charge:tok-1:/), price_micros: 59_990_000, occurred_at: '2026-12-13T12:00:00Z' })
     expect(s.calls.some((c) => c.startsWith('POST ') && c.endsWith('/purchases/subscriptions/pro_annual/tokens/tok-1:acknowledge'))).toBe(true)
   })
 
@@ -393,7 +393,7 @@ describe('POST /google/verify', () => {
     expect(res.status).toBe(200)
     expect(await res.json()).toMatchObject({ paying: true, status: 'active', productId: 'pro_annual', userId: 'user-g', duplicate: false, acknowledged: true })
     const ev = await env.DB.prepare('SELECT payload_hash, type FROM events').first<{ payload_hash: string; type: string }>()
-    expect(ev).toEqual({ payload_hash: 'google-verify:tok-v:GPA.1111', type: 'started' })
+    expect(ev).toEqual({ payload_hash: 'google_play:charge:tok-v:2027-12-01T00:00:00Z', type: 'started' })
 
     const again = await call('/google/verify', JSON.stringify({ purchaseToken: 'tok-v' }), s)
     expect(await again.json()).toMatchObject({ duplicate: true })

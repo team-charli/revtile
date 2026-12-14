@@ -34,14 +34,14 @@ describe('bookedFor', () => {
     await ev('prod', 'started', 31 * DAY, 99_000_000, 'USD')
     await ev('prod', 'canceled', 1 * HOUR, 1_000_000, 'USD')
     const b = await bookedFor(env.DB, 'production', NOW)
-    expect(b.h24).toEqual([{ currency: 'JPY', micros: 2_000_000_000 }, { currency: 'USD', micros: 10_000_000 }])
-    expect(b.d30).toEqual([{ currency: 'JPY', micros: 2_000_000_000 }, { currency: 'USD', micros: 17_000_000 }])
+    expect(b.h24).toEqual([{ currency: 'JPY', micros: 2_000_000_000, sales: 1 }, { currency: 'USD', micros: 10_000_000, sales: 2 }])
+    expect(b.d30).toEqual([{ currency: 'JPY', micros: 2_000_000_000, sales: 1 }, { currency: 'USD', micros: 17_000_000, sales: 3 }])
   })
 
   it('leaves out the other environment and events with no price', async () => {
     await ev('sand', 'started', HOUR, 3_000_000, 'USD')
     await ev('prod', 'started', HOUR, null, null)
     expect(await bookedFor(env.DB, 'production', NOW)).toEqual({ h24: [], d30: [] })
-    expect((await bookedFor(env.DB, 'sandbox', NOW)).h24).toEqual([{ currency: 'USD', micros: 3_000_000 }])
+    expect((await bookedFor(env.DB, 'sandbox', NOW)).h24).toEqual([{ currency: 'USD', micros: 3_000_000, sales: 1 }])
   })
 })

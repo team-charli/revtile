@@ -130,4 +130,36 @@ describe('push on recordChange', () => {
     await record(sub(), ev(), api.fetcher)
     expect(api.batches.map((b) => b.length)).toEqual([100, 50])
   })
+
+  it('splits a batch by Expo project when Expo refuses a mix, so every phone still gets the sale', async () => {
+    await paired('a', 'ExponentPushToken[projA-1]')
+    await paired('b', 'ExponentPushToken[projB-1]')
+    const api = expo((batch) => {
+      const projects = new Set(batch.map((m) => (m.to.includes('projA') ? '@me/a' : '@me/b')))
+      if (projects.size > 1) {
+        const details: Record<string, string[]> = { '@me/a': [], '@me/b': [] }
+        for (const m of batch) details[m.to.includes('projA') ? '@me/a' : '@me/b']!.push(m.to)
+        return Response.json({ errors: [{ code: 'PUSH_TOO_MANY_EXPERIENCE_IDS', message: 'mixed', details }] }, { status: 400 })
+      }
+      return allOk(batch)
+    })
+    await record(sub(), ev(), api.fetcher)
+    const delivered = api.batches.filter((b) => b.length === 1).map((b) => b[0]?.to).sort()
+    expect(delivered).toEqual(['ExponentPushToken[projA-1]', 'ExponentPushToken[projB-1]'])
+    for (const d of await listDevices(env.DB)) expect(d.lastPushError).toBeNull()
+  })
+
+  it('records Expo\'s error code, and never a push token, in last_push_error', async () => {
+    await paired('gone', 'ExponentPushToken[secret-abc]')
+    const api = expo(() => Response.json({ data: [{ status: 'error', message: '"ExponentPushToken[secret-abc]" is not a registered push notification recipient', details: { error: 'DeviceNotRegistered' } }] }))
+    await record(sub(), ev(), api.fetcher)
+    const [d] = await listDevices(env.DB)
+    expect(d?.lastPushError).toContain('DeviceNotRegistered')
+    expect(d?.lastPushError).not.toContain('secret-abc')
+    const four = expo(() => Response.json({ errors: [{ code: 'VALIDATION_ERROR', message: 'bad' }] }, { status: 400 }))
+    await paired('p2', 'ExponentPushToken[x2]')
+    await record(sub({ storeRef: 'sub_B' }), ev({ storeRef: 'sub_B' }), four.fetcher)
+    expect((await listDevices(env.DB)).find((x) => x.name === 'p2')?.lastPushError).toContain('VALIDATION_ERROR')
+  })
 })
+

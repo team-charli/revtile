@@ -64,7 +64,7 @@ describe('device routes', () => {
     await d1Store(env.DB).applyChange(sub(), ev())
     const body = await json(await call('/device/status', { token: d.token }))
     expect(body.paying).toBe(1)
-    expect(body.booked).toEqual({ h24: [{ currency: 'USD', micros: 9_990_000 }], d30: [{ currency: 'USD', micros: 9_990_000 }] })
+    expect(body.booked).toEqual({ h24: [{ currency: 'USD', micros: 9_990_000, sales: 1 }], d30: [{ currency: 'USD', micros: 9_990_000, sales: 1 }] })
     expect(body).toMatchObject({ version: '1.3.0', mode: 'raptor', environment: 'production' })
   })
 
@@ -113,6 +113,11 @@ describe('device routes', () => {
     const d = await device()
     const bad = await call('/device/push', { method: 'PUT', token: d.token, body: { pushToken: 'ExponentPushToken[x]', notifyTypes: ['started', 'moon'], includeSandbox: false } })
     expect(bad.status).toBe(400)
+    for (const pushToken of ['not-a-token', 'ExponentPushToken[]', `ExponentPushToken[${'x'.repeat(300)}]`]) {
+      const r = await call('/device/push', { method: 'PUT', token: d.token, body: { pushToken, notifyTypes: ['started'], includeSandbox: false } })
+      expect(r.status, pushToken.slice(0, 30)).toBe(400)
+    }
+    expect((await call('/device/push', { method: 'PUT', token: d.token, body: { pushToken: 'ExpoPushToken[abc]', notifyTypes: ['started'], includeSandbox: false } })).status).toBe(204)
     const ok = await call('/device/push', { method: 'PUT', token: d.token, body: { pushToken: 'ExponentPushToken[x]', notifyTypes: ['started', 'expired'], includeSandbox: true } })
     expect(ok.status).toBe(204)
     const [row] = await listDevices(env.DB)

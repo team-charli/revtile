@@ -74,6 +74,7 @@ export function deviceRoutes(opts: AppOptions = {}): Hono<DeviceEnv> {
     const body = await jsonBody(c)
     const pushToken = body.pushToken === null ? null : typeof body.pushToken === 'string' && body.pushToken.trim() ? body.pushToken.trim() : undefined
     if (pushToken === undefined) throw new BadRequest('pushToken must be a string or null')
+    if (pushToken !== null && !/^(?:Exponent|Expo)PushToken\[[^\]]{1,200}\]$/.test(pushToken)) throw new BadRequest('pushToken must be an Expo push token')
     if (!Array.isArray(body.notifyTypes) || !body.notifyTypes.every(isEventType)) throw new BadRequest('notifyTypes must be a list of event types')
     if (typeof body.includeSandbox !== 'boolean') throw new BadRequest('includeSandbox must be true or false')
     await setPush(c.env.DB, c.get('device').id, { pushToken, notifyTypes: body.notifyTypes, includeSandbox: body.includeSandbox })
