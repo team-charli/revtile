@@ -7,10 +7,21 @@ import * as Notifications from 'expo-notifications'
 import { router } from 'expo-router'
 import * as SecureStore from 'expo-secure-store'
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { DeviceApi, Unpaired } from './lib/api'
+import { DeviceApi, type RevTileApi, Unpaired } from './lib/api'
+import { DEMO_SERVER, DemoApi } from './lib/demo'
 import type { PairTarget } from './lib/pair'
 import { registerForPush, type PushState } from './lib/push'
 import { type Server, ServerStore } from './lib/servers'
+
+/** The demo's test notification, shown on this phone at once. */
+async function localNotify(title: string, body: string): Promise<void> {
+  await Notifications.scheduleNotificationAsync({ content: { title, body }, trigger: null })
+}
+
+/** The built-in demo answers from the phone; every other server over the network. */
+export function apiFor(server: Server): RevTileApi {
+  return server.demo ? new DemoApi(Date.now, localNotify) : new DeviceApi(server)
+}
 
 const store = new ServerStore({
   getItem: (k) => SecureStore.getItemAsync(k),
@@ -22,13 +33,15 @@ interface State {
   ready: boolean
   servers: Server[]
   active: Server | null
-  api: DeviceApi | null
-  pair(target: PairTarget, demo: boolean): Promise<PushState>
+  api: RevTileApi | null
+  pair(target: PairTarget): Promise<PushState>
+  /** "See the demo": sample data on this phone; no server. */
+  pairDemo(): Promise<PushState>
   setActive(id: string): Promise<void>
   /** Saves a server's choices only after the server has taken them; throws (and changes nothing) if it has not. */
   update(id: string, change: (cur: Server) => Partial<Pick<Server, 'notifyTypes' | 'includeSandbox'>>): Promise<void>
   forget(id: string): Promise<void>
-  guard<T>(fn: (api: DeviceApi) => Promise<T>): Promise<T | null>
+  guard<T>(fn: (api: RevTileApi) => Promise<T>): Promise<T | null>
 }
 
 const Ctx = createContext<State | null>(null)
@@ -50,7 +63,7 @@ export function StateProvider({ children }: { children: ReactNode }) {
   const refreshAll = useCallback(async () => {
     for (const s of await store.list()) {
       try {
-        await registerForPush(new DeviceApi(s), s)
+        await registerForPush(apiFor(s), s)
       } catch (err) {
         if (err instanceof Unpaired) await store.remove(s.id)
       }
@@ -66,14 +79,14 @@ export function StateProvider({ children }: { children: ReactNode }) {
     return () => sub.remove()
   }, [refreshAll])
 
-  const api = useMemo(() => (active ? new DeviceApi(active) : null), [active])
+  const api = useMemo(() => (active ? apiFor(active) : null), [active])
 
   const forget = useCallback(async (id: string) => {
     await store.remove(id)
     await reload()
   }, [reload])
 
-  const guard = useCallback(async <T,>(fn: (api: DeviceApi) => Promise<T>): Promise<T | null> => {
+  const guard = useCallback(async <T,>(fn: (api: RevTileApi) => Promise<T>): Promise<T | null> => {
     if (!api || !active) return null
     try {
       return await fn(api)
@@ -87,10 +100,16 @@ export function StateProvider({ children }: { children: ReactNode }) {
     }
   }, [api, active, forget])
 
-  const pair = useCallback(async (target: PairTarget, demo: boolean): Promise<PushState> => {
-    const server = await store.add({ name: target.name, url: target.url, token: target.token, demo })
+  const pair = useCallback(async (target: PairTarget): Promise<PushState> => {
+    const server = await store.add({ name: target.name, url: target.url, token: target.token, demo: false })
     await reload()
     return registerForPush(new DeviceApi(server), server, { prompt: true })
+  }, [reload])
+
+  const pairDemo = useCallback(async (): Promise<PushState> => {
+    const server = await store.add({ ...DEMO_SERVER, demo: true, includeSandbox: true })
+    await reload()
+    return registerForPush(apiFor(server), server, { prompt: true })
   }, [reload])
 
   const setActive = useCallback(async (id: string) => {
@@ -107,7 +126,7 @@ export function StateProvider({ children }: { children: ReactNode }) {
       const next: Server = { ...cur, ...change(cur) }
       try {
         // The server first; the phone's copy only once the server has it.
-        await registerForPush(new DeviceApi(next), next, { strict: true })
+        await registerForPush(apiFor(next), next, { strict: true })
       } catch (err) {
         if (err instanceof Unpaired) {
           await forget(id)
@@ -123,7 +142,7 @@ export function StateProvider({ children }: { children: ReactNode }) {
     return run
   }, [reload, forget])
 
-  const value: State = { ready, servers, active, api, pair, setActive, update, forget, guard }
+  const value: State = { ready, servers, active, api, pair, pairDemo, setActive, update, forget, guard }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
 

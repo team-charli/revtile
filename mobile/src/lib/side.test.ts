@@ -7,8 +7,8 @@ describe('which side Home shows', () => {
     expect(sideFor({ includeSandbox: true }, 'sandbox')).toBe('sandbox')
     expect(sideFor({ includeSandbox: true }, 'production')).toBe('production')
   })
-  it('starts a demo on sandbox only while sandbox is on', () => {
-    expect(startSide({ demo: true, includeSandbox: true })).toBe('sandbox')
+  it('opens every server on production, the built-in demo included', () => {
+    expect(startSide({ demo: true, includeSandbox: true })).toBe('production')
     expect(startSide({ demo: true, includeSandbox: false })).toBe('production')
     expect(startSide({ demo: false, includeSandbox: true })).toBe('production')
     expect(startSide(null)).toBe('production')

@@ -15,8 +15,6 @@ const BUNDLE_ID = process.env.REVTILE_BUNDLE_ID ?? 'chat.charli.revtile'
 /** RevTile's Expo project (charli_expo); a Trilobite build sets its own. */
 const PROJECT_ID = process.env.EAS_PROJECT_ID ?? (process.env.EXPO_OWNER ? undefined : '76962892-eb07-480e-a8d6-a951ab695005')
 const OWNER = process.env.EXPO_OWNER ?? 'charli_expo'
-/** The proof server's demo pairing (POST /demo/pair); a Trilobite build may point at its own or none. */
-const DEMO_URL = process.env.REVTILE_DEMO_URL ?? 'https://revtile-proof.zach-greco.workers.dev'
 /** Firebase's Android app config, for FCM. Not a secret, but each owner's own: kept out of git. */
 const GOOGLE_SERVICES = process.env.GOOGLE_SERVICES_JSON ?? './google-services.json'
 
@@ -43,7 +41,7 @@ export default (): ExpoConfig => ({
     privacyManifests: {
       NSPrivacyTracking: false,
       NSPrivacyTrackingDomains: [],
-      // The push token (via Expo, and kept by the demo server for demo pairings): a device id,
+      // The push token (via Expo, kept by the servers the user pairs): a device id,
       // not linked to the person, never used for tracking, only to deliver notifications.
       NSPrivacyCollectedDataTypes: [
         {
@@ -85,7 +83,6 @@ export default (): ExpoConfig => ({
   ],
   experiments: { typedRoutes: true },
   extra: {
-    demoUrl: DEMO_URL,
     ...(PROJECT_ID ? { eas: { projectId: PROJECT_ID } } : {}),
   },
 })

@@ -3,7 +3,7 @@
 ## 1.3.0, unreleased (ships when both store listings are live)
 
 - **RevTile for iPhone and Android.** Pair with `revtile phone` and a QR code; your RevTile's numbers on the phone; every sale on your lock screen through Expo's push service. The dinosaurs come from every side, one eats at once and the rest wander, and a volcano erupts.
-- **The server:** paired devices (`/admin/devices`, `/device/*`), a push on each new sale (never on imports), product display names (`/admin/products`), booked money per currency, Brontosaurus ingest (`POST /admin/ingest`), and a per-install demo (`POST /demo/pair`, the proof server only). Migration `0003_phone.sql`.
+- **The server:** paired devices (`/admin/devices`, `/device/*`), a push on each new sale (never on imports), product display names (`/admin/products`), booked money per currency, Brontosaurus ingest (`POST /admin/ingest`), and a rate limit on the phone's routes: 60 requests a minute per address and per device, by Cloudflare's rate-limit binding on Workers and in memory on Triceratops. "See the demo" runs inside the app, on sample data, and talks to no server. Migration `0003_phone.sql`.
 - **The CLI:** `revtile phone` (pair, list, revoke, test) and `revtile products` (list, sync, name); `doctor` reports phones.
 - **Trilobite Mode:** build the phone app yourself (`docs/trilobite.md`).
 

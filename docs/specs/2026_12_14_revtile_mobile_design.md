@@ -266,6 +266,13 @@ notification. The token lives only in the owner's database. The README says so.
 
 ### Demo pairing (for App Review and the curious)
 
+> **Superseded (owner, 2026-12-14).** The demo runs inside the app on sample data and calls no
+> server, so no stranger's tap ever reaches an account of the owner's. `POST /demo/pair`, its
+> sweep and the `DEMO_PAIRING` var are gone; the `devices.demo` column stays, always 0. Every
+> `/device/*` request is now rate limited (60 a minute per address, checked before the token is
+> looked up, and per device), by Cloudflare's rate-limit binding `DEVICE_LIMITER` on Workers and
+> in memory on Triceratops. The text below is the design as first approved.
+
 *Claude's call, after the builder check.* A single shared demo row would break:
 each install would overwrite its push token, and one unpair would kill the demo
 for everyone. So each tap of "See the demo" gets its own row.

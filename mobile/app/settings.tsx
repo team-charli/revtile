@@ -70,7 +70,7 @@ export default function Settings() {
       <Button title={`Unpair ${active.name}`} tone="bad" onPress={unpair} />
       <Button title="Help" tone="soft" onPress={() => void Linking.openURL(LINKS.help)} />
       <Button title="Privacy policy" tone="soft" onPress={() => void Linking.openURL(LINKS.privacy)} />
-      <Small>This phone talks to the RevTile servers you pair it with. Notifications reach it through Expo and Apple or Google. The demo is run by Charli Family Corporation and keeps this phone's record until you unpair it, or 30 days after you stop using it.</Small>
+      <Small>This phone talks to the RevTile servers you pair it with. Notifications reach it through Expo and Apple or Google. The demo runs on this phone with sample data; its test notification never leaves the phone.</Small>
     </ScrollView>
   )
 }

@@ -13,7 +13,6 @@ It works with any RevTile server (Raptor, Triceratops, or a Brontosaurus Worker 
    - `REVTILE_BUNDLE_ID=com.you.revtile`
    - `EXPO_OWNER=<your Expo account>`
    - `EAS_PROJECT_ID=` (from `eas init`)
-   - `REVTILE_DEMO_URL=` (empty: no demo button)
 3. Android: create a Firebase project with an Android app for your bundle id. Download its `google-services.json` into `mobile/` (it is git-ignored), and upload an FCM v1 service account key with `eas credentials`.
 4. iOS: `eas credentials` creates or reuses your team's Apple Push Notifications key.
 5. Build and install:

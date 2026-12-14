@@ -168,13 +168,5 @@ export class DeviceApi {
   }
 }
 
-/** "See the demo": the proof server hands this install its own demo device. */
-export async function demoPair(serverUrl: string, fetcher: typeof fetch = fetch, sleep: Sleep = realSleep): Promise<{ url: string; token: string; name: string }> {
-  const base = serverUrl.replace(/\/+$/, '')
-  const res = await send(fetcher, sleep, `${base}/demo/pair`, { method: 'POST', headers: { Accept: 'application/json' } })
-  if (res.status === 429) throw new Error('The demo is busy right now. Try again in a minute.')
-  if (!res.ok) throw new Error(await errorOf(res))
-  const body = (await res.json()) as { token?: unknown; name?: unknown; url?: unknown }
-  if (typeof body.token !== 'string' || !body.token) throw new Error('the demo server answered without a token')
-  return { url: typeof body.url === 'string' && body.url ? body.url.replace(/\/+$/, '') : base, token: body.token, name: typeof body.name === 'string' ? body.name : 'RevTile demo' }
-}
+/** What the screens call: a paired server (DeviceApi) or the built-in demo (DemoApi). */
+export type RevTileApi = Pick<DeviceApi, 'status' | 'events' | 'user' | 'setPush' | 'test' | 'unpair'>

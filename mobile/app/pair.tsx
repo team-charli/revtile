@@ -1,31 +1,24 @@
 /**
  * Pair: scan the code `revtile phone` shows, paste its link, or open a revtile:// link; or see
- * the demo. A scanned or linked pairing is confirmed first, naming the server, so no page or
- * code can pair this phone with a server you did not choose.
+ * the demo, which runs on this phone with sample data and calls no server. A scanned or linked
+ * pairing is confirmed first, naming the server, so no page or code can pair this phone with a
+ * server you did not choose.
  */
 import { CameraView, useCameraPermissions } from 'expo-camera'
-import Constants from 'expo-constants'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Linking, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { Button, Small } from '../src/components/ui'
-import { demoPair } from '../src/lib/api'
 import { parsePairUrl, type PairTarget } from '../src/lib/pair'
 import { LINKS } from '../src/links'
 import { useRevTile } from '../src/state'
 import { theme } from '../src/theme'
 
-function demoUrl(): string | null {
-  const extra = Constants.expoConfig?.extra
-  const v = extra && typeof extra === 'object' && 'demoUrl' in extra ? extra.demoUrl : null
-  return typeof v === 'string' && v ? v : null
-}
-
 const hostOf = (url: string): string => { try { return new URL(url).host } catch { return url } }
 
 export default function Pair() {
   const params = useLocalSearchParams<{ u?: string; t?: string; n?: string }>()
-  const { pair } = useRevTile()
+  const { pair, pairDemo } = useRevTile()
   const [perm, ask] = useCameraPermissions()
   const [scanning, setScanning] = useState(false)
   const [paste, setPaste] = useState('')
@@ -34,13 +27,13 @@ export default function Pair() {
   const [busy, setBusy] = useState<null | 'demo' | 'pair'>(null)
   const done = useRef(false)
 
-  const go = async (target: PairTarget, demo: boolean) => {
+  const go = async (target: PairTarget | 'demo') => {
     if (done.current) return
     done.current = true
-    setBusy(demo ? 'demo' : 'pair')
+    setBusy(target === 'demo' ? 'demo' : 'pair')
     setNote(null)
     try {
-      await pair(target, demo)
+      await (target === 'demo' ? pairDemo() : pair(target))
       router.replace('/')
     } catch (err) {
       done.current = false
@@ -66,21 +59,6 @@ export default function Pair() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.u, params.t])
 
-  const demo = demoUrl()
-  const seeDemo = async () => {
-    if (!demo) return
-    setBusy('demo')
-    setNote(null)
-    try {
-      const t = await demoPair(demo)
-      setBusy(null)
-      await go(t, true)
-    } catch (err) {
-      setBusy(null)
-      setNote(err instanceof Error ? err.message : String(err))
-    }
-  }
-
   if (pending) {
     return (
       <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
@@ -88,7 +66,7 @@ export default function Pair() {
         <Text style={styles.host}>{hostOf(pending.url)}</Text>
         <Small>It will show this server's numbers and can send this phone sale notifications. Only pair with a server you run.</Small>
         <View style={{ height: 16 }} />
-        <Button title={busy === 'pair' ? 'Pairing…' : 'Pair'} disabled={busy !== null} onPress={() => void go(pending, false)} />
+        <Button title={busy === 'pair' ? 'Pairing…' : 'Pair'} disabled={busy !== null} onPress={() => void go(pending)} />
         <Button title="Cancel" tone="soft" disabled={busy !== null} onPress={() => setPending(null)} />
         {note ? <Small tone="bad">{note}</Small> : null}
       </ScrollView>
@@ -102,12 +80,8 @@ export default function Pair() {
       <Text style={styles.how}>
         RevTile is a free, open-source subscription tracker you run on your own accounts. This app shows your RevTile's numbers and puts every sale on your lock screen.
       </Text>
-      {demo ? (
-        <>
-          <Button title={busy === 'demo' ? 'Connecting to the demo…' : 'See the demo'} disabled={busy !== null} onPress={() => void seeDemo()} />
-          {busy === 'demo' ? <ActivityIndicator color={theme.colors.green} style={{ marginBottom: 10 }} /> : null}
-        </>
-      ) : null}
+      <Button title="See the demo" disabled={busy !== null} onPress={() => void go('demo')} />
+      {busy === 'demo' ? <ActivityIndicator color={theme.colors.green} style={{ marginBottom: 10 }} /> : null}
       <Text style={styles.how}>Have your own RevTile? On your computer, run <Text style={styles.code}>revtile phone</Text>, then scan the code it shows.</Text>
       {scanning && perm?.granted ? (
         <View style={styles.camera}>
@@ -128,7 +102,7 @@ export default function Pair() {
       {note ? <Small tone="bad">{note}</Small> : null}
       <Button title="What is RevTile?" tone="soft" onPress={() => void Linking.openURL(LINKS.site)} />
       <Button title="Privacy policy" tone="soft" onPress={() => void Linking.openURL(LINKS.privacy)} />
-      <Small>No account. Paired with your own server, this app talks to it, and notifications come through Expo and Apple or Google. The demo is run by Charli Family Corporation.</Small>
+      <Small>No account. Paired with your own server, this app talks to it, and notifications come through Expo and Apple or Google. The demo runs on this phone with sample data and talks to no server.</Small>
     </ScrollView>
   )
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { DeviceApi, demoPair, Unpaired } from './api'
+import { DeviceApi, Unpaired } from './api'
 
 type Seen = { url: string; method: string; auth: string | null; body: string | null }
 function fake(answer: (url: string, n: number) => Response | Promise<Response>) {
@@ -74,18 +74,5 @@ describe('DeviceApi: timeouts and odd answers', () => {
     expect(s.booked).toEqual({ h24: [], d30: [] })
     const feed = fake(() => Response.json({ nope: true }))
     expect(await new DeviceApi(server, feed.fetcher, noWait).events()).toEqual({ items: [], nextBefore: null })
-  })
-})
-
-describe('demoPair', () => {
-  it('says the demo is busy on a 429', async () => {
-    const f = fake(() => new Response('{"error":"slow down"}', { status: 429 }))
-    await expect(demoPair('https://proof.example', f.fetcher, noWait)).rejects.toThrow(/busy/)
-  })
-
-  it('posts to /demo/pair and returns a server entry, retrying once on a dropped connection', async () => {
-    const f = fake((_u, n) => { if (n === 1) throw new TypeError('lost'); return Response.json({ token: 'demo-tok', name: 'RevTile demo', url: 'https://proof.example' }) })
-    expect(await demoPair('https://proof.example/', f.fetcher, noWait)).toEqual({ url: 'https://proof.example', token: 'demo-tok', name: 'RevTile demo' })
-    expect(f.seen.map((s) => s.method + ' ' + s.url)).toEqual(['POST https://proof.example/demo/pair', 'POST https://proof.example/demo/pair'])
   })
 })

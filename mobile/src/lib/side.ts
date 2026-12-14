@@ -5,6 +5,7 @@ export function sideFor(server: { includeSandbox: boolean } | null, picked: Envi
   return server?.includeSandbox ? picked : 'production'
 }
 
-export function startSide(server: { demo: boolean; includeSandbox: boolean } | null): Environment {
-  return server?.demo && server.includeSandbox ? 'sandbox' : 'production'
+/** Every server opens on Production (the built-in demo's sample book lives there; its sandbox side is smaller). */
+export function startSide(_server: { demo: boolean; includeSandbox: boolean } | null): Environment {
+  return 'production'
 }
