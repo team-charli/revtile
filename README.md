@@ -4,6 +4,10 @@
 
 **Only dinosaurs stand between you and your money.**
 
+<p align="center"><img src="docs/art/revtile-dashboard.png" alt="The RevTile dashboard, shown with sample data: new subscribers, recurring revenue, revenue by store, and pixel dinosaurs eating the revenue figures" width="100%"><br><sub>The dashboard, shown with sample data.</sub></p>
+
+The dinosaurs are hungry. Leave one alone and it eats your revenue figure, bite by bite, and leaves green droppings where the number was. Tap it and it runs off for about three minutes. Tap the droppings and your number comes back. The real number never changes underneath, and with reduced motion on they just stand there.
+
 RevTile is your own subscription backend and revenue dashboard, set up for you by Claude Code. It does the job RevenueCat does: it hears from the App Store, Google Play and Stripe every time someone subscribes, renews, cancels or gets refunded. It checks that each message is genuine, keeps the record of who is paying, and answers your app when it asks. Then it draws the whole business as a loud, 8-bit dinosaur dashboard inside Claude.
 
 > **RevTile is self-hosted.** There is no RevTile service, no RevTile account and no RevTile server. You deploy the code to **your** Cloudflare account, it writes to **your** database and **your** PostHog, and the dashboard lives in **your** Claude. Charli Family Corporation never sees your data, never touches your money and takes no cut. If this repository disappeared tomorrow, your copy would keep running.
@@ -53,10 +57,6 @@ Every account in RevTile's column is one you already own or open yourself. No ro
 RevenueCat keeps more than custody. Its [Terms](https://www.revenuecat.com/terms) (§4.3 and §4.4, last modified March 20, 2024) let it analyze information "concerning Customer Data and data derived therefrom" and use it "for other RevenueCat offerings". They also let it disclose that information "in aggregate or other de-identified form", during and after your contract, and RevenueCat owns that aggregate. Its [State of Subscription Apps 2026](https://www.revenuecat.com/state-of-subscription-apps) report is built that way, from 115,000+ apps. Its sub-processors are listed [here](https://www.revenuecat.com/subprocessors). To be fair: we found no evidence that RevenueCat sells your customers' personal data, and its [privacy policy](https://www.revenuecat.com/privacy) and [data processing agreement](https://www.revenuecat.com/dpa) set limits on it.
 
 RevTile is Charli Family Corporation's first open-source release. It is the setup [Charli](https://charli.chat) runs in production, packaged so you can run it too.
-
-<p align="center"><img src="docs/art/revtile-dashboard.png" alt="The RevTile dashboard, shown with sample data: new subscribers, recurring revenue, revenue by store, and pixel dinosaurs eating the revenue figures" width="100%"><br><sub>The dashboard, shown with sample data.</sub></p>
-
-The dinosaurs are hungry. Leave one alone and it eats your revenue figure, bite by bite, and leaves green droppings where the number was. Tap it and it runs off for about three minutes. Tap the droppings and your number comes back. The real number never changes underneath, and with reduced motion on they just stand there.
 
 ## Install
 
