@@ -3,9 +3,10 @@
  * one. `guard` wraps every server call: a 401 means this phone was unpaired on the server, so
  * that server is forgotten here too and the app goes back to pairing.
  */
+import * as Notifications from 'expo-notifications'
 import { router } from 'expo-router'
 import * as SecureStore from 'expo-secure-store'
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { DeviceApi, Unpaired } from './lib/api'
 import type { PairTarget } from './lib/pair'
 import { registerForPush, type PushState } from './lib/push'
@@ -24,7 +25,8 @@ interface State {
   api: DeviceApi | null
   pair(target: PairTarget, demo: boolean): Promise<PushState>
   setActive(id: string): Promise<void>
-  update(id: string, patch: Partial<Pick<Server, 'notifyTypes' | 'includeSandbox'>>): Promise<void>
+  /** Saves a server's choices only after the server has taken them; throws (and changes nothing) if it has not. */
+  update(id: string, change: (cur: Server) => Partial<Pick<Server, 'notifyTypes' | 'includeSandbox'>>): Promise<void>
   forget(id: string): Promise<void>
   guard<T>(fn: (api: DeviceApi) => Promise<T>): Promise<T | null>
 }
@@ -42,6 +44,27 @@ export function StateProvider({ children }: { children: ReactNode }) {
     setReady(true)
   }, [])
   useEffect(() => { void reload() }, [reload])
+
+  // Every launch, and whenever Expo rotates the token, each paired server gets this phone's current token
+  // (Expo's guidance): a phone that allowed notifications later in iOS Settings, or was reinstalled, comes back.
+  const refreshAll = useCallback(async () => {
+    for (const s of await store.list()) {
+      try {
+        await registerForPush(new DeviceApi(s), s)
+      } catch (err) {
+        if (err instanceof Unpaired) await store.remove(s.id)
+      }
+    }
+    await reload()
+  }, [reload])
+  useEffect(() => {
+    if (ready) void refreshAll()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready])
+  useEffect(() => {
+    const sub = Notifications.addPushTokenListener(() => { void refreshAll() })
+    return () => sub.remove()
+  }, [refreshAll])
 
   const api = useMemo(() => (active ? new DeviceApi(active) : null), [active])
 
@@ -67,7 +90,7 @@ export function StateProvider({ children }: { children: ReactNode }) {
   const pair = useCallback(async (target: PairTarget, demo: boolean): Promise<PushState> => {
     const server = await store.add({ name: target.name, url: target.url, token: target.token, demo })
     await reload()
-    return registerForPush(new DeviceApi(server), server)
+    return registerForPush(new DeviceApi(server), server, { prompt: true })
   }, [reload])
 
   const setActive = useCallback(async (id: string) => {
@@ -75,12 +98,30 @@ export function StateProvider({ children }: { children: ReactNode }) {
     await reload()
   }, [reload])
 
-  const update = useCallback(async (id: string, patch: Partial<Pick<Server, 'notifyTypes' | 'includeSandbox'>>) => {
-    const next = await store.update(id, patch)
-    await reload()
-    // Re-register: the same Expo token, the new choices. Never send a null token from here, or the phone goes quiet.
-    if (next) await registerForPush(new DeviceApi(next), next)
-  }, [reload])
+  // One change at a time, each read from the store, so two quick taps never lose one.
+  const queue = useRef<Promise<void>>(Promise.resolve())
+  const update = useCallback((id: string, change: (cur: Server) => Partial<Pick<Server, 'notifyTypes' | 'includeSandbox'>>) => {
+    const run = queue.current.then(async () => {
+      const cur = (await store.list()).find((x) => x.id === id)
+      if (!cur) return
+      const next: Server = { ...cur, ...change(cur) }
+      try {
+        // The server first; the phone's copy only once the server has it.
+        await registerForPush(new DeviceApi(next), next, { strict: true })
+      } catch (err) {
+        if (err instanceof Unpaired) {
+          await forget(id)
+          router.replace('/pair')
+          return
+        }
+        throw err
+      }
+      await store.update(id, change(cur))
+      await reload()
+    })
+    queue.current = run.catch(() => {})
+    return run
+  }, [reload, forget])
 
   const value: State = { ready, servers, active, api, pair, setActive, update, forget, guard }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>

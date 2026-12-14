@@ -19,10 +19,18 @@ export default function Settings() {
   const [note, setNote] = useState<string | null>(null)
   if (!active) return <View style={styles.screen} />
 
-  const toggle = async (t: EventType, on: boolean) => {
-    const types = on ? [...new Set([...active.notifyTypes, t])] : active.notifyTypes.filter((x) => x !== t)
-    await update(active.id, { notifyTypes: EVENT_TYPES.filter((x) => types.includes(x)) })
+  const save = async (change: Parameters<typeof update>[1]) => {
+    try {
+      await update(active.id, change)
+      setNote(null)
+    } catch {
+      setNote("Couldn't reach your RevTile, so nothing changed. Try again.")
+    }
   }
+  const toggle = (t: EventType, on: boolean) => save((cur) => {
+    const types = on ? [...new Set([...cur.notifyTypes, t])] : cur.notifyTypes.filter((x) => x !== t)
+    return { notifyTypes: EVENT_TYPES.filter((x) => types.includes(x)) }
+  })
   const test = async () => {
     try {
       const r = await guard((api) => api.test())
@@ -54,7 +62,7 @@ export default function Settings() {
         ))}
         <View style={styles.row}>
           <Text style={styles.rowText}>Sandbox too</Text>
-          <Switch value={active.includeSandbox} onValueChange={(on) => void update(active.id, { includeSandbox: on })} trackColor={{ true: theme.colors.greenDark, false: '#333' }} thumbColor={theme.colors.green} accessibilityLabel="Sandbox too" />
+          <Switch value={active.includeSandbox} onValueChange={(on) => void save(() => ({ includeSandbox: on }))} trackColor={{ true: theme.colors.greenDark, false: '#333' }} thumbColor={theme.colors.green} accessibilityLabel="Sandbox too" />
         </View>
         <Button title="Send a test notification" onPress={test} />
         {note ? <Small>{note}</Small> : null}

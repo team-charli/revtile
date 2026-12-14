@@ -15,6 +15,9 @@
       "migrations_dir": "migrations"
     }
   ],
+  // Only a server that offers the app's demo (DEMO_PAIRING = "1") needs these two:
+  // "vars": { "DEMO_PAIRING": "1" } and a rate limit on /demo/pair per address (Cloudflare counts; RevTile stores nothing):
+  // "ratelimits": [{ "name": "DEMO_LIMITER", "namespace_id": "4101", "simple": { "limit": 10, "period": 60 } }],
   "triggers": { "crons": ["17 */6 * * *"] },
   "vars": {
     "POSTHOG_HOST": "https://us.i.posthog.com",

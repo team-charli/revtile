@@ -21,6 +21,8 @@ export type Environment = 'production' | 'sandbox'
 export interface Booked {
   currency: string
   micros: number
+  /** Sales in the window; older servers leave it out. */
+  sales?: number
 }
 
 /** /device/status: the dashboard's live row (numbers by name), plus these. */

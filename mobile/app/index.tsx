@@ -8,6 +8,7 @@ import { Big, Button, Small, Tile } from '../src/components/ui'
 import { Volcano } from '../src/components/Volcano'
 import type { Environment, Status } from '../src/lib/api'
 import { formatBooked, formatCount } from '../src/lib/format'
+import { sideFor, startSide } from '../src/lib/side'
 import { useRevTile } from '../src/state'
 import { theme } from '../src/theme'
 
@@ -16,12 +17,14 @@ const n = (s: Status | null, k: string): number | null => (s && typeof s[k] === 
 export default function Home() {
   const { ready, active, guard } = useRevTile()
   const insets = useSafeAreaInsets()
-  const [env, setEnv] = useState<Environment>(() => (active?.demo ? 'sandbox' : 'production'))
+  const [picked, setEnv] = useState<Environment>(() => startSide(active))
+  // A phone that turned sandbox off sees production, whatever was picked before.
+  const env = sideFor(active, picked)
   const [status, setStatus] = useState<Status | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  useEffect(() => { setEnv(active?.demo ? 'sandbox' : 'production'); setStatus(null) }, [active?.id, active?.demo])
+  useEffect(() => { setEnv(startSide(active)); setStatus(null) }, [active?.id, active?.demo, active?.includeSandbox])
   // The side on screen now, for answers that land after the switch moved.
   const current = useRef(env)
   useEffect(() => { current.current = env; setStatus(null) }, [env])

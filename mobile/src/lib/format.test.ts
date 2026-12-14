@@ -2,8 +2,12 @@ import { describe, expect, it } from 'bun:test'
 import { formatBooked, formatCount, relTime } from './format'
 
 describe('formatBooked', () => {
-  it('puts the largest amount first and the rest under it', () => {
-    expect(formatBooked([{ currency: 'EUR', micros: 9_990_000 }, { currency: 'USD', micros: 120_500_000 }])).toEqual({ main: '$120.50', others: ['€9.99'] })
+  it('leads with the currency sold in most, not the biggest raw number (one won sale never outranks dollars)', () => {
+    expect(formatBooked([{ currency: 'KRW', micros: 14_000_000_000, sales: 1 }, { currency: 'USD', micros: 3_000_000_000, sales: 40 }])).toEqual({ main: '$3,000.00', others: ['₩14,000'] })
+  })
+  it('breaks a tie in sales by amount, and reads an answer without counts by amount', () => {
+    expect(formatBooked([{ currency: 'EUR', micros: 9_990_000, sales: 1 }, { currency: 'USD', micros: 120_500_000, sales: 1 }]).main).toBe('$120.50')
+    expect(formatBooked([{ currency: 'EUR', micros: 9_990_000 }, { currency: 'USD', micros: 120_500_000 }]).main).toBe('$120.50')
   })
   it('says nothing booked when the list is empty', () => {
     expect(formatBooked([])).toEqual({ main: null, others: [] })

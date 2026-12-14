@@ -10,10 +10,10 @@ export function formatMoney(micros: number, currency: string): string {
   }
 }
 
-/** The largest amount on top, the other currencies under it. There are no exchange rates here,
- *  so "largest" compares amounts as they are. */
+/** The currency sold in most on top, the others under it. There are no exchange rates here, so a
+ *  raw amount never decides alone (one sale in won is a huge number); it only breaks a tie. */
 export function formatBooked(list: readonly Booked[]): { main: string | null; others: string[] } {
-  const sorted = [...list].sort((a, b) => b.micros - a.micros)
+  const sorted = [...list].sort((a, b) => (b.sales ?? 0) - (a.sales ?? 0) || b.micros - a.micros)
   const [first, ...rest] = sorted
   return { main: first ? formatMoney(first.micros, first.currency) : null, others: rest.map((b) => formatMoney(b.micros, b.currency)) }
 }
