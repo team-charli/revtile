@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
+    "deploy": "wrangler deploy && wrangler d1 migrations apply DB --remote",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
@@ -19,6 +19,16 @@
     "@cloudflare/workers-types": "^4.20251201.0",
     "typescript": "~6.0.3",
     "vitest": "3.2.4",
-    "wrangler": "^4.148.0"
+    "wrangler": "^4.160.0"
+  },
+  "cloudflare": {
+    "bindings": {
+      "ENTITLEMENT_TOKEN": {
+        "description": "A long random string your app's **server** sends to RevTile (for example the output of `openssl rand -hex 32`). Keep a copy in your server's secrets; it never goes into the app."
+      },
+      "ADMIN_TOKEN": {
+        "description": "A second long random string, for the `revtile` command-line tool and for pairing your phone. Keep a copy in your password manager."
+      }
+    }
   }
 }

@@ -1,0 +1,4 @@
+# The two secrets RevTile needs. The Deploy to Cloudflare button asks for them; with wrangler,
+# set each with `wrangler secret put <NAME>`. Store keys (Apple, Google Play, Stripe) come later, per store.
+ENTITLEMENT_TOKEN=
+ADMIN_TOKEN=

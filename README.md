@@ -164,6 +164,12 @@ The store credentials, for Raptor and Triceratops:
 
 Sell on only one or two stores? Skip the rest. A store without credentials is simply off.
 
+## Deploy without an agent
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/team-charli/revtile/tree/main/worker)
+
+The button copies RevTile's Worker into your own GitHub and deploys it on your own Cloudflare account: the database is created for you, and it asks for the two tokens. With an agent you never need it: the setup does this for you.
+
 ## Your app's side
 
 This is for Raptor and Triceratops, where RevTile is your subscription backend. (In Brontosaurus Mode your own backend keeps that job.) RevTile has no SDK: your app uses the stores' own purchase libraries (StoreKit 2, Play Billing, or expo-iap in an Expo app), and your server talks to RevTile with your `ENTITLEMENT_TOKEN`, which never goes into the app.
