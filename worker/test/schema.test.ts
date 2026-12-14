@@ -16,6 +16,11 @@ describe('schema', () => {
     expect(await columns('pipe_seen')).toEqual(['store', 'last_seen_at', 'last_kind'])
   })
 
+  it('0003 creates devices and products', async () => {
+    expect(await columns('devices')).toEqual(['id', 'name', 'token_hash', 'push_token', 'notify_types', 'include_sandbox', 'demo', 'created_at', 'last_seen_at', 'last_push_at', 'last_push_error'])
+    expect(await columns('products')).toEqual(['store', 'product_id', 'display_name', 'source', 'updated_at'])
+  })
+
   it('keeps pipe_seen to the three stores', async () => {
     await expect(env.DB.prepare(`INSERT INTO pipe_seen (store, last_seen_at, last_kind) VALUES ('amazon', 'x', 'y')`).run()).rejects.toThrow(/CHECK/)
   })
