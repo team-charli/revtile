@@ -90,12 +90,12 @@ export function invoiceSubscriptionId(invoice: Stripe.Invoice): string | null {
 /** The developer's user id: subscription metadata `user_id`, else the
  *  Checkout Session's `client_reference_id` (from the event itself or found by
  *  the route), else none: kept and shown as unattributed. */
-function userIdOf(sub: Stripe.Subscription, hint: string | null | undefined): string | null {
+export function userIdOf(sub: Stripe.Subscription, hint: string | null | undefined): string | null {
   const fromMetadata = sub.metadata?.['user_id']
   return fromMetadata ? fromMetadata : hint ?? null
 }
 
-function subscriptionInput(sub: Stripe.Subscription, livemode: boolean, userId: string | null): SubscriptionInput {
+export function subscriptionInput(sub: Stripe.Subscription, livemode: boolean, userId: string | null): SubscriptionInput {
   const status = stripeStatus(sub.status)
   const period = periodOf(sub)
   const { priceMicros, currency } = itemPrice(sub)

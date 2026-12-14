@@ -3,6 +3,8 @@
 export interface Env {
   DB: D1Database
   ENTITLEMENT_TOKEN: string
+  /** This Worker's public URL, for the daily check that Stripe still points here. */
+  REVTILE_URL?: string
   POSTHOG_HOST?: string
   POSTHOG_PROJECT_API_KEY?: string
   APPLE_BUNDLE_ID?: string

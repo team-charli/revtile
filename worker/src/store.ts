@@ -1,4 +1,4 @@
-import { isoUtc, type EventInput, type StoreId, type Subscription, type SubscriptionInput } from './types'
+import { isoUtc, type EventInput, type EventType, type StoreId, type Subscription, type SubscriptionInput } from './types'
 
 /** Where RevTile keeps its record. D1 in Raptor Mode; the interface is the seam
  *  a Durable Object, a local SQLite file or Postgres can fill later. */
@@ -10,6 +10,8 @@ export interface RevtileStore {
   /** Gives a row with no user its user, and never overwrites one. No ledger
    *  event: learning who bought is not a change in the subscription. */
   attachUser(store: StoreId, storeRef: string, userId: string): Promise<Subscription | null>
+  /** The latest ledger event of one of `types` for a subscription, or null. */
+  lastEventType(subscriptionId: string, types: readonly EventType[]): Promise<EventType | null>
   forUser(userId: string): Promise<Subscription[]>
   /** Rows still counted as live whose period (or grace) ended more than the
    *  store's allowance ago with no renewal: what the daily reconcile re-reads. */
@@ -94,6 +96,16 @@ export function d1Store(db: D1Database): RevtileStore {
   return {
     bySubscriptionRef,
     attachUser,
+
+    async lastEventType(subscriptionId, types) {
+      if (!types.length) return null
+      const marks = types.map(() => '?').join(', ')
+      const row = await db
+        .prepare(`SELECT type FROM events WHERE subscription_id = ? AND type IN (${marks}) ORDER BY occurred_at DESC, received_at DESC LIMIT 1`)
+        .bind(subscriptionId, ...types)
+        .first<{ type: EventType }>()
+      return row?.type ?? null
+    },
 
     async applyChange(input, event) {
       const existing = await bySubscriptionRef(input.store, input.storeRef)
